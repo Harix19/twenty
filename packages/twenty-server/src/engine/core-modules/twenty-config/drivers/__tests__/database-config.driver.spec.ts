@@ -84,6 +84,8 @@ describe('DatabaseConfigDriver', () => {
   });
 
   afterEach(() => {
+    driver.onModuleDestroy();
+    delete process.env.CONFIG_VARIABLES_REFRESH_INTERVAL_MS;
     jest.clearAllMocks();
     jest.useRealTimers();
   });
@@ -301,6 +303,40 @@ describe('DatabaseConfigDriver', () => {
       expect(configCache.set).not.toHaveBeenCalled();
       expect(configCache.clear).not.toHaveBeenCalled();
       expect(configCache.clearAll).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('periodic refresh timer', () => {
+    it('does not schedule periodic polling when CONFIG_VARIABLES_REFRESH_INTERVAL_MS is 0', async () => {
+      jest.useFakeTimers();
+      process.env.CONFIG_VARIABLES_REFRESH_INTERVAL_MS = '0';
+      const loadAllSpy = jest
+        .spyOn(configStorage, 'loadAll')
+        .mockResolvedValue(new Map());
+
+      await driver.onModuleInit();
+      expect(loadAllSpy).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(60_000);
+      expect(loadAllSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('polls at CONFIG_VARIABLES_REFRESH_INTERVAL_MS and stops on destroy', async () => {
+      jest.useFakeTimers();
+      process.env.CONFIG_VARIABLES_REFRESH_INTERVAL_MS = '5000';
+      const loadAllSpy = jest
+        .spyOn(configStorage, 'loadAll')
+        .mockResolvedValue(new Map());
+
+      await driver.onModuleInit();
+      expect(loadAllSpy).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(10_000);
+      expect(loadAllSpy).toHaveBeenCalledTimes(3);
+
+      driver.onModuleDestroy();
+      jest.advanceTimersByTime(10_000);
+      expect(loadAllSpy).toHaveBeenCalledTimes(3);
     });
   });
 });

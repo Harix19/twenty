@@ -1692,6 +1692,17 @@ export class ConfigVariables {
   IS_CONFIG_VARIABLES_IN_DB_ENABLED = true;
 
   @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Interval in milliseconds to refresh database-backed config variables. Set to 0 to disable periodic polling (values still load at boot and update on local writes).',
+    isEnvOnly: true,
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsOptional()
+  CONFIG_VARIABLES_REFRESH_INTERVAL_MS = 15_000;
+
+  @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.TOKENS_DURATION,
     description: 'Time-to-live for cache storage in seconds',
     type: ConfigVariableType.NUMBER,
@@ -1783,6 +1794,38 @@ export class ConfigVariables {
   @IsOptional()
   @IsString()
   REDIS_QUEUE_PREFIX: string = 'bull';
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'TCP keep-alive delay in milliseconds for node-redis cache and session sockets. Set to 0 to disable TCP keep-alive probes (required for scale-to-zero / App Sleeping).',
+    isEnvOnly: true,
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsOptional()
+  REDIS_KEEP_ALIVE_MS = 5_000;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'PING interval in milliseconds for node-redis cache and session clients. Set to 0 to disable periodic PINGs (required for scale-to-zero / App Sleeping).',
+    isEnvOnly: true,
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsOptional()
+  REDIS_PING_INTERVAL_MS = 60_000;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Defer opening ioredis and session-storage Redis connections until first use (combine with REDIS_KEEP_ALIVE_MS=0 and REDIS_PING_INTERVAL_MS=0 so idle connections emit zero traffic).',
+    isEnvOnly: true,
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  REDIS_LAZY_CONNECT = false;
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.ADVANCED_SETTINGS,

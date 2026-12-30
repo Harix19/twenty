@@ -7,11 +7,10 @@ import { Keyv } from 'keyv';
 import { createClient } from 'redis';
 
 import { CacheStorageType } from 'src/engine/core-modules/cache-storage/types/cache-storage-type.enum';
+import { buildNodeRedisClientOptions } from 'src/engine/core-modules/cache-storage/utils/build-node-redis-client-options.util';
 import { type TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 
 const cacheStorageLogger = new Logger('CacheStorage');
-
-const REDIS_PING_INTERVAL_MS = 60_000;
 
 export const cacheStorageModuleFactory = async (
   twentyConfigService: TwentyConfigService,
@@ -33,10 +32,12 @@ export const cacheStorageModuleFactory = async (
         );
       }
 
-      const redisClient = createClient({
-        url: redisUrl,
-        pingInterval: REDIS_PING_INTERVAL_MS,
-      });
+      const redisClient = createClient(
+        buildNodeRedisClientOptions({
+          url: redisUrl,
+          twentyConfigService,
+        }),
+      );
 
       redisClient.on('error', (error) => {
         cacheStorageLogger.error('Redis cache-storage client error', error);

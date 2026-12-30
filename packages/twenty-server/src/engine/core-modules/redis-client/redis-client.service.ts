@@ -26,6 +26,9 @@ export class RedisClientService implements OnModuleDestroy {
 
       this.redisQueueClient = new IORedis(redisQueueUrl, {
         maxRetriesPerRequest: null,
+        ...(this.twentyConfigService.get('REDIS_LAZY_CONNECT') === true
+          ? { lazyConnect: true }
+          : {}),
       });
     }
 
@@ -46,6 +49,9 @@ export class RedisClientService implements OnModuleDestroy {
 
       this.redisClient = new IORedis(redisUrl, {
         maxRetriesPerRequest: null,
+        ...(this.twentyConfigService.get('REDIS_LAZY_CONNECT') === true
+          ? { lazyConnect: true }
+          : {}),
       });
     }
 
@@ -67,16 +73,26 @@ export class RedisClientService implements OnModuleDestroy {
 
   async onModuleDestroy() {
     if (isDefined(this.redisQueueClient)) {
-      await this.redisQueueClient.quit();
+      await this.closeClient(this.redisQueueClient);
       this.redisQueueClient = null;
     }
     if (isDefined(this.redisClient)) {
-      await this.redisClient.quit();
+      await this.closeClient(this.redisClient);
       this.redisClient = null;
     }
     if (isDefined(this.redisPubSubClient)) {
       await this.redisPubSubClient.close();
       this.redisPubSubClient = null;
     }
+  }
+
+  private async closeClient(client: IORedis): Promise<void> {
+    if (client.status === 'wait') {
+      client.disconnect();
+
+      return;
+    }
+
+    await client.quit();
   }
 }

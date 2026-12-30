@@ -1,20 +1,28 @@
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
+import {
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+
+import { isDefined } from 'twenty-shared/utils';
 
 import { type DatabaseConfigDriverInterface } from 'src/engine/core-modules/twenty-config/drivers/interfaces/database-config-driver.interface';
 
 import { ConfigCacheService } from 'src/engine/core-modules/twenty-config/cache/config-cache.service';
 import { ConfigVariables } from 'src/engine/core-modules/twenty-config/config-variables';
-import { CONFIG_VARIABLES_REFRESH_CRON_INTERVAL } from 'src/engine/core-modules/twenty-config/constants/config-variables-refresh-cron-interval.constant';
 import { ConfigStorageService } from 'src/engine/core-modules/twenty-config/storage/config-storage.service';
 import { isEnvOnlyConfigVar } from 'src/engine/core-modules/twenty-config/utils/is-env-only-config-var.util';
 
+const DEFAULT_CONFIG_VARIABLES_REFRESH_INTERVAL_MS = 15_000;
+
 @Injectable()
 export class DatabaseConfigDriver
-  implements DatabaseConfigDriverInterface, OnModuleInit
+  implements DatabaseConfigDriverInterface, OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(DatabaseConfigDriver.name);
   private readonly allPossibleConfigKeys: Array<keyof ConfigVariables>;
+  private refreshIntervalHandle: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly configCache: ConfigCacheService,
@@ -49,6 +57,45 @@ export class DatabaseConfigDriver
       );
       // Don't rethrow to allow the application to continue
       // The driver's cache will be empty but the service will fall back to env vars
+    }
+
+    this.startRefreshTimer();
+  }
+
+  onModuleDestroy(): void {
+    if (isDefined(this.refreshIntervalHandle)) {
+      clearInterval(this.refreshIntervalHandle);
+      this.refreshIntervalHandle = null;
+    }
+  }
+
+  private getRefreshIntervalMs(): number {
+    const rawValue = process.env.CONFIG_VARIABLES_REFRESH_INTERVAL_MS;
+
+    if (!isDefined(rawValue) || rawValue.trim() === '') {
+      return DEFAULT_CONFIG_VARIABLES_REFRESH_INTERVAL_MS;
+    }
+
+    const parsed = Number(rawValue);
+
+    return Number.isFinite(parsed) && parsed >= 0
+      ? parsed
+      : DEFAULT_CONFIG_VARIABLES_REFRESH_INTERVAL_MS;
+  }
+
+  private startRefreshTimer(): void {
+    const intervalMs = this.getRefreshIntervalMs();
+
+    if (intervalMs <= 0) {
+      return;
+    }
+
+    this.refreshIntervalHandle = setInterval(() => {
+      void this.refreshAllCache();
+    }, intervalMs);
+
+    if (isDefined(this.refreshIntervalHandle.unref)) {
+      this.refreshIntervalHandle.unref();
     }
   }
 
@@ -115,7 +162,6 @@ export class DatabaseConfigDriver
     this.configCache.clear(key);
   }
 
-  @Cron(CONFIG_VARIABLES_REFRESH_CRON_INTERVAL)
   async refreshAllCache(): Promise<void> {
     try {
       const dbValues = await this.configStorage.loadAll();
