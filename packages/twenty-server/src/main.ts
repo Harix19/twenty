@@ -17,6 +17,7 @@ import { setPgDateTypeParser } from 'src/database/pg/set-pg-date-type-parser';
 import { ApplicationRepeatedEventRecorderService } from 'src/engine/core-modules/event-logs/emit/application-repeated-event-recorder.service';
 import { ExceptionHandlerService } from 'src/engine/core-modules/exception-handler/exception-handler.service';
 import { LoggerService } from 'src/engine/core-modules/logger/logger.service';
+import { MessageQueueWorkerDrainService } from 'src/engine/core-modules/message-queue/services/message-queue-worker-drain.service';
 import { getSessionStorageOptions } from 'src/engine/core-modules/session-storage/session-storage.module-factory';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { configTransformers } from 'src/engine/core-modules/twenty-config/utils/config-transformers.util';
@@ -35,7 +36,13 @@ const bootstrap = async () => {
   enableValidationMetadataCache();
   setPgDateTypeParser();
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+  const shouldRunWorkerInServer =
+    configTransformers.boolean(process.env.RUN_WORKER_IN_SERVER) === true;
+  const rootModule = shouldRunWorkerInServer
+    ? (await import('./server-with-worker.module')).ServerWithWorkerModule
+    : AppModule;
+
+  const app = await NestFactory.create<NestExpressApplication>(rootModule, {
     bufferLogs: process.env.LOGGER_IS_BUFFER_ENABLED === 'true',
     rawBody: true,
     // Lets app.close() destroy sockets the drain cannot close, such as ones mid TLS handshake.
@@ -76,7 +83,7 @@ const bootstrap = async () => {
 
   app.use(session(getSessionStorageOptions(twentyConfigService)));
 
-  useContainer(app.select(AppModule), { fallbackOnErrors: true });
+  useContainer(app.select(rootModule), { fallbackOnErrors: true });
 
   app.useLogger(logger);
 
@@ -113,15 +120,24 @@ const bootstrap = async () => {
   httpServer.keepAliveTimeout = keepAliveTimeout;
   httpServer.headersTimeout = keepAliveTimeout + 1000;
 
-  // Nest destroys modules before closing the HTTP server, so drain requests first.
+  // Nest destroys modules before closing the HTTP server, so drain requests
+  // (and embedded workers, when enabled) first.
   let shutdownPromise: Promise<void> | undefined;
   const usageRecorder = app.get(UsageRecorderService);
   const applicationRepeatedEventRecorder = app.get(
     ApplicationRepeatedEventRecorderService,
   );
+  const messageQueueWorkerDrainService = shouldRunWorkerInServer
+    ? app.get(MessageQueueWorkerDrainService)
+    : undefined;
 
   const shutdown = () =>
-    (shutdownPromise ??= drainHttpServer({ server: httpServer })
+    (shutdownPromise ??= Promise.allSettled([
+      drainHttpServer({ server: httpServer }),
+      ...(messageQueueWorkerDrainService
+        ? [messageQueueWorkerDrainService.drainWorkers()]
+        : []),
+    ])
       // Recorder hooks can otherwise run after their storage has been destroyed.
       .then(() =>
         Promise.allSettled([

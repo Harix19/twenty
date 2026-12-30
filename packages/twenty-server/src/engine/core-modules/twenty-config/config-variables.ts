@@ -1807,6 +1807,27 @@ export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.ADVANCED_SETTINGS,
     description:
+      'Run BullMQ queue workers inside the HTTP server process instead of requiring a separate worker container. Recommended for small self-hosted deployments.',
+    isEnvOnly: true,
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  RUN_WORKER_IN_SERVER = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Optional upper bound on concurrent jobs per queue worker. Defaults to 4 when RUN_WORKER_IN_SERVER is enabled so background jobs cannot starve HTTP traffic or exhaust the Postgres pool.',
+    isEnvOnly: true,
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsOptional()
+  WORKER_MAX_CONCURRENCY_PER_QUEUE?: number;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
       'Maximum size in bytes of a single job (serialized data and options)',
     type: ConfigVariableType.NUMBER,
   })

@@ -9,6 +9,8 @@ import { Injector } from '@nestjs/core/injector/injector';
 import { type InstanceWrapper } from '@nestjs/core/injector/instance-wrapper';
 import { type Module } from '@nestjs/core/injector/module';
 
+import { isDefined } from 'twenty-shared/utils';
+
 import {
   type MessageQueueJob,
   type MessageQueueJobData,
@@ -32,6 +34,8 @@ interface ProcessorGroup {
   processMethodNames: string[];
   isRequestScoped: boolean;
 }
+
+const DEFAULT_SINGLE_PROCESS_WORKER_MAX_CONCURRENCY = 4;
 
 @Injectable()
 export class MessageQueueExplorer implements OnModuleInit {
@@ -75,6 +79,8 @@ export class MessageQueueExplorer implements OnModuleInit {
 
     this.warnAboutUnknownQueueNames([...enabledQueues, ...excludedQueues]);
 
+    const maxConcurrencyPerQueue = this.getMaxConcurrencyPerQueue();
+
     const groupedProcessorEntries = Object.entries(groupedProcessors) as [
       MessageQueue,
       ProcessorGroup[],
@@ -99,14 +105,46 @@ export class MessageQueueExplorer implements OnModuleInit {
 
       const queueToken = getQueueToken(queueName);
       const messageQueueService = this.getQueueService(queueToken);
+      const baseWorkerOptions =
+        MESSAGE_QUEUE_WORKER_CONFIG[queueName].workerOptions;
+      const workerOptions: MessageQueueWorkerOptions = isDefined(
+        maxConcurrencyPerQueue,
+      )
+        ? {
+            ...baseWorkerOptions,
+            concurrency: isDefined(baseWorkerOptions.concurrency)
+              ? Math.min(baseWorkerOptions.concurrency, maxConcurrencyPerQueue)
+              : maxConcurrencyPerQueue,
+          }
+        : baseWorkerOptions;
 
       this.handleProcessorGroupCollection(
         processorGroupCollection,
         messageQueueService,
-        MESSAGE_QUEUE_WORKER_CONFIG[queueName].workerOptions,
+        workerOptions,
         queueName,
       );
     }
+  }
+
+  private getMaxConcurrencyPerQueue(): number | undefined {
+    const configuredMaxConcurrency = this.twentyConfigService.get(
+      'WORKER_MAX_CONCURRENCY_PER_QUEUE',
+    );
+
+    if (
+      typeof configuredMaxConcurrency === 'number' &&
+      Number.isFinite(configuredMaxConcurrency) &&
+      configuredMaxConcurrency > 0
+    ) {
+      return Math.floor(configuredMaxConcurrency);
+    }
+
+    if (this.twentyConfigService.get('RUN_WORKER_IN_SERVER') === true) {
+      return DEFAULT_SINGLE_PROCESS_WORKER_MAX_CONCURRENCY;
+    }
+
+    return undefined;
   }
 
   private warnAboutUnknownQueueNames(queueNames: string[]) {
