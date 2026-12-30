@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   type HealthIndicatorResult,
   HealthIndicatorService,
@@ -10,7 +10,11 @@ import { HEALTH_ERROR_MESSAGES } from 'src/engine/core-modules/admin-panel/const
 import { METRICS_FAILURE_RATE_THRESHOLD } from 'src/engine/core-modules/admin-panel/constants/metrics-failure-rate-threshold.constant';
 import { type WorkerQueueHealth } from 'src/engine/core-modules/admin-panel/types/worker-queue-health.type';
 import { withHealthCheckTimeout } from 'src/engine/core-modules/admin-panel/utils/health-check-timeout.util';
-import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
+import { type MessageQueueDriver } from 'src/engine/core-modules/message-queue/drivers/interfaces/message-queue-driver.interface';
+import {
+  MessageQueue,
+  QUEUE_DRIVER,
+} from 'src/engine/core-modules/message-queue/message-queue.constants';
 import { RedisClientService } from 'src/engine/core-modules/redis-client/redis-client.service';
 
 @Injectable()
@@ -20,6 +24,9 @@ export class WorkerHealthIndicator {
   constructor(
     private readonly redisClient: RedisClientService,
     private readonly healthIndicatorService: HealthIndicatorService,
+    @Optional()
+    @Inject(QUEUE_DRIVER)
+    private readonly queueDriver?: MessageQueueDriver,
   ) {}
 
   async isHealthy(): Promise<HealthIndicatorResult> {
@@ -62,8 +69,12 @@ export class WorkerHealthIndicator {
 
     try {
       const workers = await queue.getWorkers();
+      const hasDormantLocalWorker =
+        workers.length === 0 &&
+        this.queueDriver?.getDormantLazyWorkerQueues?.().includes(queueName) ===
+          true;
 
-      if (workers.length > 0) {
+      if (workers.length > 0 || hasDormantLocalWorker) {
         const metricsParams = options?.pointsNeeded
           ? [0, options.pointsNeeded - 1]
           : [];
@@ -98,7 +109,7 @@ export class WorkerHealthIndicator {
 
         return {
           queueName,
-          workers: workers.length,
+          workers: workers.length > 0 ? workers.length : 1,
           status: failureRate > METRICS_FAILURE_RATE_THRESHOLD ? 'down' : 'up',
           metrics: {
             failed: failedCount,

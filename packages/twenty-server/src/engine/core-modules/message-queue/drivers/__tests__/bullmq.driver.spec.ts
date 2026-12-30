@@ -1254,3 +1254,303 @@ describe('BullMQDriver job size limit', () => {
     ).rejects.toBeInstanceOf(MessageQueueException);
   });
 });
+
+describe('BullMQDriver lazy worker activation', () => {
+  const setQueueZrange = (driver: BullMQDriver, zrange: jest.Mock) => {
+    const queueMap = (
+      driver as unknown as {
+        queueMap: Record<MessageQueue, { client: Promise<unknown> }>;
+      }
+    ).queueMap;
+
+    queueMap[MessageQueue.workspaceQueue].client = Promise.resolve({ zrange });
+  };
+
+  const buildLazyDriver = (overrides: Record<string, unknown> = {}) => {
+    const configValues: Record<string, unknown> = {
+      WORKER_LAZY_ACTIVATION_ENABLED: true,
+      WORKER_IDLE_SLEEP_MS: 5_000,
+      WORKER_LAZY_POLL_INTERVAL_MS: 0,
+      ...overrides,
+    };
+    const configService = {
+      get: jest.fn((key: string) => configValues[key]),
+    };
+    const driver = new BullMQDriver(
+      {} as never,
+      {
+        incrementCounterForEvent: jest.fn(),
+        recordHistogram: jest.fn(),
+      } as never,
+      configService as never,
+      { emit: jest.fn() } as never,
+    );
+
+    driver.register(MessageQueue.workspaceQueue);
+
+    return { driver };
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    mockGetJobCountByTypes.mockResolvedValue(0);
+    mockGetJobs.mockResolvedValue([]);
+    mockGetRanges.mockResolvedValue([]);
+    mockAdd.mockImplementation(async (_name, _data, opts) => ({
+      id: opts.jobId,
+    }));
+    mockAddBulk.mockImplementation(async (jobs) =>
+      jobs.map((job: { opts: { jobId?: string } }, index: number) => ({
+        id: job.opts.jobId ?? `auto-${index}`,
+      })),
+    );
+    mockWorkerConstructor.mockImplementation(() => ({
+      on: jest.fn(),
+      close: jest.fn().mockResolvedValue(undefined),
+    }));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('defers BullMQ Worker creation until a job is enqueued and sleeps after idle timeout', async () => {
+    const closeWorkerMock = jest.fn().mockResolvedValue(undefined);
+
+    mockWorkerConstructor.mockImplementation(() => ({
+      on: jest.fn(),
+      close: closeWorkerMock,
+    }));
+
+    const { driver } = buildLazyDriver();
+
+    driver.work(MessageQueue.workspaceQueue, async () => undefined);
+
+    expect(mockWorkerConstructor).not.toHaveBeenCalled();
+    expect(driver.getDormantLazyWorkerQueues()).toEqual([
+      MessageQueue.workspaceQueue,
+    ]);
+
+    await driver.add(MessageQueue.workspaceQueue, 'job', {}, SYSTEM_JOB);
+
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+    expect(driver.getDormantLazyWorkerQueues()).toEqual([]);
+
+    await jest.advanceTimersByTimeAsync(5_000);
+
+    expect(closeWorkerMock).toHaveBeenCalledTimes(1);
+
+    await driver.add(MessageQueue.workspaceQueue, 'job-2', {}, SYSTEM_JOB);
+
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(2);
+
+    await driver.closeWorkers();
+  });
+
+  it('wakes a dormant worker when bulkAdd enqueues jobs', async () => {
+    const { driver } = buildLazyDriver();
+
+    driver.work(MessageQueue.workspaceQueue, async () => undefined);
+    expect(mockWorkerConstructor).not.toHaveBeenCalled();
+
+    await driver.bulkAdd(MessageQueue.workspaceQueue, 'job', [
+      { data: {}, ...SYSTEM_JOB },
+    ]);
+
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await driver.closeWorkers();
+  });
+
+  it('waits until delay elapses before waking a dormant worker for long-delayed jobs', async () => {
+    const { driver } = buildLazyDriver({ WORKER_IDLE_SLEEP_MS: 5_000 });
+
+    driver.work(MessageQueue.workspaceQueue, async () => undefined);
+
+    await driver.add(
+      MessageQueue.workspaceQueue,
+      'delayed-job',
+      {},
+      {
+        ...SYSTEM_JOB,
+        delay: 60_000,
+      },
+    );
+
+    expect(mockWorkerConstructor).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(59_000);
+    expect(mockWorkerConstructor).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await driver.closeWorkers();
+  });
+
+  it('wakes dormant workers during startup scan if waiting jobs already exist in Redis', async () => {
+    mockGetJobCountByTypes.mockResolvedValue(2);
+
+    const { driver } = buildLazyDriver();
+
+    driver.work(MessageQueue.workspaceQueue, async () => undefined);
+    expect(mockWorkerConstructor).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(100);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await driver.closeWorkers();
+  });
+
+  it('wakes at the exact delayed job due time decoded from the delayed ZSET score', async () => {
+    const closeWorkerMock = jest.fn().mockResolvedValue(undefined);
+    const mockZrange = jest.fn();
+
+    mockWorkerConstructor.mockImplementation(() => ({
+      on: jest.fn(),
+      close: closeWorkerMock,
+    }));
+
+    const { driver } = buildLazyDriver({ WORKER_IDLE_SLEEP_MS: 5_000 });
+    const start = Date.now();
+    const dueAt = start + 60_000;
+
+    setQueueZrange(driver, mockZrange);
+    mockZrange.mockResolvedValue(['retry-job', String(dueAt * 0x1000 + 7)]);
+
+    driver.work(MessageQueue.workspaceQueue, async () => undefined);
+    await driver.add(MessageQueue.workspaceQueue, 'wake', {}, SYSTEM_JOB);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(mockZrange).toHaveBeenCalledWith(
+      'bull:queue:delayed',
+      0,
+      0,
+      'WITHSCORES',
+    );
+    expect(closeWorkerMock).toHaveBeenCalledTimes(1);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(55_000);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(2);
+
+    await driver.closeWorkers();
+  });
+
+  it('keeps the worker tracked and open when the delayed lookup fails during idle sleep', async () => {
+    const closeWorkerMock = jest.fn().mockResolvedValue(undefined);
+    const mockZrange = jest.fn();
+
+    mockWorkerConstructor.mockImplementation(() => ({
+      on: jest.fn(),
+      close: closeWorkerMock,
+    }));
+
+    const { driver } = buildLazyDriver();
+
+    setQueueZrange(driver, mockZrange);
+    mockZrange.mockRejectedValue(new Error('redis unavailable'));
+
+    driver.work(MessageQueue.workspaceQueue, async () => undefined);
+    await driver.add(MessageQueue.workspaceQueue, 'wake', {}, SYSTEM_JOB);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(closeWorkerMock).not.toHaveBeenCalled();
+    expect(driver.getDormantLazyWorkerQueues()).toEqual([]);
+
+    mockZrange.mockResolvedValue([]);
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(closeWorkerMock).toHaveBeenCalledTimes(1);
+
+    await driver.closeWorkers();
+  });
+
+  it('aborts a stale idle sleep when a long-delayed job is enqueued mid-check', async () => {
+    const closeWorkerMock = jest.fn().mockResolvedValue(undefined);
+    const mockZrange = jest.fn();
+
+    mockWorkerConstructor.mockImplementation(() => ({
+      on: jest.fn(),
+      close: closeWorkerMock,
+    }));
+
+    const { driver } = buildLazyDriver({ WORKER_IDLE_SLEEP_MS: 5_000 });
+    const start = Date.now();
+    const dueAt = start + 65_000;
+
+    setQueueZrange(driver, mockZrange);
+    mockZrange.mockResolvedValue(['delayed-job', String(dueAt * 0x1000 + 7)]);
+
+    driver.work(MessageQueue.workspaceQueue, async () => undefined);
+    await driver.add(MessageQueue.workspaceQueue, 'wake', {}, SYSTEM_JOB);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    let resolvePendingCount: (value: number) => void = () => undefined;
+
+    mockGetJobCountByTypes.mockReturnValueOnce(
+      new Promise<number>((resolve) => {
+        resolvePendingCount = resolve;
+      }),
+    );
+
+    await jest.advanceTimersByTimeAsync(5_000);
+
+    await driver.add(
+      MessageQueue.workspaceQueue,
+      'delayed',
+      {},
+      {
+        ...SYSTEM_JOB,
+        delay: 60_000,
+      },
+    );
+
+    resolvePendingCount(0);
+    await Promise.resolve();
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(closeWorkerMock).not.toHaveBeenCalled();
+    expect(driver.getDormantLazyWorkerQueues()).toEqual([]);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(closeWorkerMock).toHaveBeenCalledTimes(1);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(54_000);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(mockWorkerConstructor).toHaveBeenCalledTimes(2);
+
+    await driver.closeWorkers();
+  });
+
+  it('restores the worker when closing it for sleep rejects', async () => {
+    const closeWorkerMock = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('close failed'))
+      .mockResolvedValueOnce(undefined);
+
+    mockWorkerConstructor.mockImplementation(() => ({
+      on: jest.fn(),
+      close: closeWorkerMock,
+    }));
+
+    const { driver } = buildLazyDriver();
+
+    driver.work(MessageQueue.workspaceQueue, async () => undefined);
+    await driver.add(MessageQueue.workspaceQueue, 'wake', {}, SYSTEM_JOB);
+
+    await jest.advanceTimersByTimeAsync(5_000);
+
+    expect(closeWorkerMock).toHaveBeenCalledTimes(1);
+    expect(driver.getDormantLazyWorkerQueues()).toEqual([]);
+
+    await driver.closeWorkers();
+    expect(closeWorkerMock).toHaveBeenCalledTimes(2);
+  });
+});

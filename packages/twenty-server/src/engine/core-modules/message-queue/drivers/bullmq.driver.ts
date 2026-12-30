@@ -86,6 +86,14 @@ import { type TwentyConfigService } from 'src/engine/core-modules/twenty-config/
 export type BullMQDriverOptions = QueueOptions;
 
 const BULLMQ_DEFAULT_WORKER_CONCURRENCY = 1;
+const DEFAULT_WORKER_IDLE_SLEEP_MS = 30_000;
+const LAZY_STARTUP_SCAN_DEBOUNCE_MS = 100;
+const MAX_NODE_TIMEOUT_MS = 2_147_483_647;
+
+type WorkerRegistration = {
+  handler: (job: MessageQueueJob<unknown>) => Promise<void>;
+  options?: MessageQueueWorkerOptions;
+};
 
 type BullMQJobsOptions = JobsOptions & {
   broadcastTo?: QueueJobRecipient;
@@ -112,6 +120,20 @@ export class BullMQDriver
   private workerOptionsMap: Partial<
     Record<MessageQueue, MessageQueueWorkerOptions>
   > = {};
+  private workerRegistrations = new Map<MessageQueue, WorkerRegistration>();
+  private globalConcurrencyApplied = new Set<MessageQueue>();
+  private activeJobCountByQueue = new Map<MessageQueue, number>();
+  private idleSleepTimers = new Map<MessageQueue, NodeJS.Timeout>();
+  private delayedWakeTimers = new Map<
+    MessageQueue,
+    { timer: NodeJS.Timeout; wakeAt: number }
+  >();
+  private workerWakeupGeneration = new Map<MessageQueue, number>();
+  private workerClosingPromises = new Map<MessageQueue, Promise<void>>();
+  private lazyStartupScanTimer: NodeJS.Timeout | null = null;
+  private lazyPollTimer: NodeJS.Timeout | null = null;
+  private lazyScanRetryTimer: NodeJS.Timeout | null = null;
+  private isShuttingDown = false;
   private workersDrain: Promise<void> | undefined;
   private readonly fairQueueScheduler: FairQueueScheduler;
   private readonly jobSizeLimiter: JobSizeLimiter;
@@ -366,7 +388,21 @@ export class BullMQDriver
   }
 
   private getWorkedQueueNames(): MessageQueue[] {
+    if (this.workerRegistrations.size > 0) {
+      return [...this.workerRegistrations.keys()];
+    }
+
     return Object.keys(this.workerMap) as MessageQueue[];
+  }
+
+  getDormantLazyWorkerQueues(): MessageQueue[] {
+    if (!this.isLazyActivationEnabled() || this.isShuttingDown) {
+      return [];
+    }
+
+    return [...this.workerRegistrations.keys()].filter(
+      (queueName) => !isDefined(this.workerMap[queueName]),
+    );
   }
 
   register(queueName: MessageQueue): void {
@@ -410,6 +446,15 @@ export class BullMQDriver
   }
 
   private async drainWorkers(): Promise<void> {
+    this.isShuttingDown = true;
+    this.clearAllLazyTimers();
+
+    const inFlightCloses = [...this.workerClosingPromises.values()];
+
+    if (inFlightCloses.length > 0) {
+      await Promise.allSettled(inFlightCloses);
+    }
+
     const workers = Object.entries(this.workerMap) as [MessageQueue, Worker][];
 
     if (workers.length > 0) {
@@ -475,9 +520,501 @@ export class BullMQDriver
     await queue.removeGlobalConcurrency();
   }
 
+  private isLazyActivationEnabled(): boolean {
+    return (
+      this.twentyConfigService.get('WORKER_LAZY_ACTIVATION_ENABLED') === true
+    );
+  }
+
+  private getWorkerIdleSleepMs(): number {
+    const configured = this.twentyConfigService.get('WORKER_IDLE_SLEEP_MS');
+
+    return typeof configured === 'number' &&
+      Number.isFinite(configured) &&
+      configured > 0
+      ? configured
+      : DEFAULT_WORKER_IDLE_SLEEP_MS;
+  }
+
+  private getWorkerLazyPollIntervalMs(): number {
+    const configured = this.twentyConfigService.get(
+      'WORKER_LAZY_POLL_INTERVAL_MS',
+    );
+
+    return typeof configured === 'number' &&
+      Number.isFinite(configured) &&
+      configured > 0
+      ? configured
+      : 0;
+  }
+
+  private clearAllLazyTimers(): void {
+    if (isDefined(this.lazyStartupScanTimer)) {
+      clearTimeout(this.lazyStartupScanTimer);
+      this.lazyStartupScanTimer = null;
+    }
+
+    if (isDefined(this.lazyPollTimer)) {
+      clearInterval(this.lazyPollTimer);
+      this.lazyPollTimer = null;
+    }
+
+    if (isDefined(this.lazyScanRetryTimer)) {
+      clearTimeout(this.lazyScanRetryTimer);
+      this.lazyScanRetryTimer = null;
+    }
+
+    for (const timer of this.idleSleepTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.idleSleepTimers.clear();
+
+    for (const entry of this.delayedWakeTimers.values()) {
+      clearTimeout(entry.timer);
+    }
+    this.delayedWakeTimers.clear();
+  }
+
+  private clearIdleSleepTimer(queueName: MessageQueue): void {
+    const timer = this.idleSleepTimers.get(queueName);
+
+    if (isDefined(timer)) {
+      clearTimeout(timer);
+      this.idleSleepTimers.delete(queueName);
+    }
+  }
+
+  private clearDelayedWakeTimer(queueName: MessageQueue): void {
+    const entry = this.delayedWakeTimers.get(queueName);
+
+    if (isDefined(entry)) {
+      clearTimeout(entry.timer);
+      this.delayedWakeTimers.delete(queueName);
+    }
+  }
+
+  private scheduleLazyStartupScan(): void {
+    if (this.isShuttingDown) {
+      return;
+    }
+
+    if (isDefined(this.lazyStartupScanTimer)) {
+      clearTimeout(this.lazyStartupScanTimer);
+    }
+
+    this.lazyStartupScanTimer = setTimeout(() => {
+      this.lazyStartupScanTimer = null;
+      void this.scanDormantQueues();
+    }, LAZY_STARTUP_SCAN_DEBOUNCE_MS);
+    this.lazyStartupScanTimer.unref();
+
+    const pollIntervalMs = this.getWorkerLazyPollIntervalMs();
+
+    if (pollIntervalMs > 0 && !isDefined(this.lazyPollTimer)) {
+      this.lazyPollTimer = setInterval(() => {
+        void this.scanDormantQueues();
+      }, pollIntervalMs);
+      this.lazyPollTimer.unref();
+    }
+  }
+
+  private scheduleLazyScanRetry(): void {
+    if (
+      this.isShuttingDown ||
+      this.getWorkerLazyPollIntervalMs() > 0 ||
+      isDefined(this.lazyScanRetryTimer)
+    ) {
+      return;
+    }
+
+    this.lazyScanRetryTimer = setTimeout(() => {
+      this.lazyScanRetryTimer = null;
+      void this.scanDormantQueues();
+    }, 10_000);
+    this.lazyScanRetryTimer.unref();
+  }
+
+  private async scanDormantQueues(): Promise<void> {
+    if (this.isShuttingDown) {
+      return;
+    }
+
+    const dormantQueues = [...this.workerRegistrations.keys()].filter(
+      (queueName) =>
+        !isDefined(this.workerMap[queueName]) &&
+        !this.workerClosingPromises.has(queueName),
+    );
+
+    await Promise.all(
+      dormantQueues.map(async (queueName) => {
+        const queue = this.queueMap[queueName];
+
+        if (
+          !isDefined(queue) ||
+          typeof queue.getJobCountByTypes !== 'function'
+        ) {
+          return;
+        }
+
+        try {
+          const pendingCount = await queue.getJobCountByTypes(
+            'waiting',
+            'prioritized',
+            'active',
+          );
+
+          if (pendingCount > 0) {
+            this.ensureWorkerActive(queueName);
+
+            return;
+          }
+
+          const delayedResult = await this.findNextDelayedJobDelayMs(queueName);
+
+          if (!delayedResult.ok) {
+            this.scheduleLazyScanRetry();
+
+            return;
+          }
+
+          const nextDelayMs = delayedResult.delayMs;
+
+          if (isDefined(nextDelayMs)) {
+            if (nextDelayMs <= 0) {
+              this.ensureWorkerActive(queueName);
+            } else {
+              this.scheduleDelayedWorkerWakeup(queueName, nextDelayMs);
+            }
+          }
+        } catch (error) {
+          this.logger.warn(
+            `Failed to scan dormant queue ${queueName}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          this.scheduleLazyScanRetry();
+        }
+      }),
+    );
+  }
+
+  private async findNextDelayedJobDelayMs(
+    queueName: MessageQueue,
+  ): Promise<{ ok: true; delayMs: number | undefined } | { ok: false }> {
+    const queue = this.queueMap[queueName];
+
+    if (!isDefined(queue)) {
+      return { ok: true, delayMs: undefined };
+    }
+
+    try {
+      const client = await queue.client;
+      const zrange = (
+        client as { zrange?: (...args: unknown[]) => Promise<unknown> }
+      ).zrange;
+
+      if (typeof zrange === 'function') {
+        const delayedEntries = await zrange.call(
+          client,
+          queue.toKey('delayed'),
+          0,
+          0,
+          'WITHSCORES',
+        );
+
+        if (!Array.isArray(delayedEntries) || delayedEntries.length === 0) {
+          return { ok: true, delayMs: undefined };
+        }
+
+        const rawScore = delayedEntries[1];
+
+        if (!Number.isFinite(Number(rawScore))) {
+          return { ok: false };
+        }
+
+        // BullMQ scores delayed jobs as dueTimestamp * 0x1000 + sequence
+        const dueAtMs = Math.floor(Number(rawScore) / 0x1000);
+
+        return { ok: true, delayMs: Math.max(0, dueAtMs - Date.now()) };
+      }
+
+      if (typeof queue.getJobs !== 'function') {
+        return { ok: true, delayMs: undefined };
+      }
+
+      const delayedJobs = await queue.getJobs(['delayed'], 0, 0, true);
+
+      if (!Array.isArray(delayedJobs) || !isDefined(delayedJobs[0])) {
+        return { ok: true, delayMs: undefined };
+      }
+
+      const job = delayedJobs[0];
+      // A retried job keeps a stale scheduledAt option, so use its timestamp and current delay
+      const dueAtMs = job.timestamp + (job.opts?.delay ?? 0);
+
+      return { ok: true, delayMs: Math.max(0, dueAtMs - Date.now()) };
+    } catch (error) {
+      this.logger.warn(
+        `Failed to read the next delayed job of queue ${queueName}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+
+      return { ok: false };
+    }
+  }
+
+  private scheduleDelayedWorkerWakeup(
+    queueName: MessageQueue,
+    delayMs: number,
+  ): void {
+    if (this.isShuttingDown || !this.workerRegistrations.has(queueName)) {
+      return;
+    }
+
+    if (
+      isDefined(this.workerMap[queueName]) &&
+      !this.workerClosingPromises.has(queueName)
+    ) {
+      return;
+    }
+
+    const boundedDelayMs = Math.min(Math.max(0, delayMs), MAX_NODE_TIMEOUT_MS);
+    const targetWakeAt = Date.now() + boundedDelayMs;
+    const existing = this.delayedWakeTimers.get(queueName);
+
+    if (isDefined(existing) && existing.wakeAt <= targetWakeAt) {
+      return;
+    }
+
+    this.clearDelayedWakeTimer(queueName);
+
+    const timer = setTimeout(() => {
+      this.delayedWakeTimers.delete(queueName);
+      this.ensureWorkerActive(queueName);
+    }, boundedDelayMs);
+
+    timer.unref();
+    this.delayedWakeTimers.set(queueName, { timer, wakeAt: targetWakeAt });
+  }
+
+  private ensureWorkerActive(queueName: MessageQueue): void {
+    if (this.isShuttingDown) {
+      return;
+    }
+
+    const registration = this.workerRegistrations.get(queueName);
+
+    if (!isDefined(registration)) {
+      return;
+    }
+
+    this.workerWakeupGeneration.set(
+      queueName,
+      (this.workerWakeupGeneration.get(queueName) ?? 0) + 1,
+    );
+    this.clearIdleSleepTimer(queueName);
+    this.clearDelayedWakeTimer(queueName);
+
+    if (isDefined(this.workerMap[queueName])) {
+      if (this.isLazyActivationEnabled()) {
+        this.scheduleWorkerIdleSleep(queueName);
+      }
+
+      return;
+    }
+
+    const closingPromise = this.workerClosingPromises.get(queueName);
+
+    if (isDefined(closingPromise)) {
+      void closingPromise.then(() => {
+        this.ensureWorkerActive(queueName);
+      });
+
+      return;
+    }
+
+    this.spawnWorker(queueName, registration.handler, registration.options);
+
+    if (this.isLazyActivationEnabled()) {
+      this.scheduleWorkerIdleSleep(queueName);
+    }
+  }
+
+  private scheduleWorkerIdleSleep(queueName: MessageQueue): void {
+    if (this.isShuttingDown || !this.isLazyActivationEnabled()) {
+      return;
+    }
+
+    if ((this.activeJobCountByQueue.get(queueName) ?? 0) > 0) {
+      return;
+    }
+
+    this.clearIdleSleepTimer(queueName);
+
+    const timer = setTimeout(() => {
+      this.idleSleepTimers.delete(queueName);
+      void this.putWorkerToSleepIfIdle(queueName);
+    }, this.getWorkerIdleSleepMs());
+
+    timer.unref();
+    this.idleSleepTimers.set(queueName, timer);
+  }
+
+  private async putWorkerToSleepIfIdle(queueName: MessageQueue): Promise<void> {
+    if (this.isShuttingDown) {
+      return;
+    }
+
+    const worker = this.workerMap[queueName];
+
+    if (!isDefined(worker)) {
+      return;
+    }
+
+    if ((this.activeJobCountByQueue.get(queueName) ?? 0) > 0) {
+      return;
+    }
+
+    const generation = this.workerWakeupGeneration.get(queueName) ?? 0;
+    const queue = this.queueMap[queueName];
+
+    if (isDefined(queue) && typeof queue.getJobCountByTypes === 'function') {
+      try {
+        const pendingCount = await queue.getJobCountByTypes(
+          'waiting',
+          'prioritized',
+          'active',
+        );
+
+        if (
+          this.isShuttingDown ||
+          (this.workerWakeupGeneration.get(queueName) ?? 0) !== generation ||
+          (this.activeJobCountByQueue.get(queueName) ?? 0) > 0
+        ) {
+          return;
+        }
+
+        if (pendingCount > 0) {
+          this.scheduleWorkerIdleSleep(queueName);
+
+          return;
+        }
+      } catch (error) {
+        this.logger.warn(
+          `Failed to check idle status for queue ${queueName}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        this.scheduleWorkerIdleSleep(queueName);
+
+        return;
+      }
+    }
+
+    const delayedResult = await this.findNextDelayedJobDelayMs(queueName);
+
+    if (
+      this.isShuttingDown ||
+      (this.workerWakeupGeneration.get(queueName) ?? 0) !== generation ||
+      (this.activeJobCountByQueue.get(queueName) ?? 0) > 0 ||
+      this.workerMap[queueName] !== worker
+    ) {
+      return;
+    }
+
+    if (!delayedResult.ok) {
+      this.scheduleWorkerIdleSleep(queueName);
+
+      return;
+    }
+
+    const nextDelayMs = delayedResult.delayMs;
+
+    delete this.workerMap[queueName];
+
+    const closePromise = this.closeWorker(queueName, worker)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Failed to sleep idle worker for queue ${queueName}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+
+        if (!this.isShuttingDown && !isDefined(this.workerMap[queueName])) {
+          this.workerMap[queueName] = worker;
+          this.scheduleWorkerIdleSleep(queueName);
+        }
+      })
+      .finally(() => {
+        this.workerClosingPromises.delete(queueName);
+        if (
+          isDefined(nextDelayMs) &&
+          !this.isShuttingDown &&
+          !isDefined(this.workerMap[queueName])
+        ) {
+          this.scheduleDelayedWorkerWakeup(queueName, nextDelayMs);
+        }
+      });
+
+    this.workerClosingPromises.set(queueName, closePromise);
+    await closePromise;
+  }
+
+  private wakeWorkerForEnqueuedJobs(
+    queueName: MessageQueue,
+    delaysMs: number[],
+  ): void {
+    if (
+      !this.isLazyActivationEnabled() ||
+      !this.workerRegistrations.has(queueName)
+    ) {
+      return;
+    }
+
+    const minDelayMs = delaysMs.length > 0 ? Math.min(...delaysMs) : 0;
+
+    if (minDelayMs <= this.getWorkerIdleSleepMs()) {
+      this.ensureWorkerActive(queueName);
+
+      return;
+    }
+
+    this.workerWakeupGeneration.set(
+      queueName,
+      (this.workerWakeupGeneration.get(queueName) ?? 0) + 1,
+    );
+    this.clearIdleSleepTimer(queueName);
+
+    if (isDefined(this.workerMap[queueName])) {
+      this.scheduleWorkerIdleSleep(queueName);
+
+      return;
+    }
+
+    this.scheduleDelayedWorkerWakeup(queueName, minDelayMs);
+  }
+
   work<T>(
     queueName: MessageQueue,
     handler: (job: MessageQueueJob<T>) => Promise<void>,
+    options?: MessageQueueWorkerOptions,
+  ) {
+    this.workerOptionsMap[queueName] = options;
+    this.globalConcurrencyApplied.delete(queueName);
+    this.workerRegistrations.set(queueName, {
+      handler: handler as (job: MessageQueueJob<unknown>) => Promise<void>,
+      options,
+    });
+
+    if (this.isLazyActivationEnabled()) {
+      this.scheduleLazyStartupScan();
+
+      return;
+    }
+
+    this.spawnWorker(
+      queueName,
+      handler as (job: MessageQueueJob<unknown>) => Promise<void>,
+      options,
+    );
+  }
+
+  private spawnWorker(
+    queueName: MessageQueue,
+    handler: (job: MessageQueueJob<unknown>) => Promise<void>,
     options?: MessageQueueWorkerOptions,
   ) {
     const workerOptions = {
@@ -505,79 +1042,102 @@ export class BullMQDriver
       },
     };
 
-    this.workerOptionsMap[queueName] = options;
-
-    void this.writeGlobalConcurrency(queueName, options?.globalConcurrency);
+    if (!this.globalConcurrencyApplied.has(queueName)) {
+      this.globalConcurrencyApplied.add(queueName);
+      void this.writeGlobalConcurrency(queueName, options?.globalConcurrency);
+    }
 
     this.workerMap[queueName] = new Worker(
       queueName,
-      async (job, _token, abortSignal) =>
-        withSentryIsolationScope(async () => {
-          applyWorkspaceSentryContextFromJobData(job.data);
+      async (job, _token, abortSignal) => {
+        this.activeJobCountByQueue.set(
+          queueName,
+          (this.activeJobCountByQueue.get(queueName) ?? 0) + 1,
+        );
+        this.clearIdleSleepTimer(queueName);
 
-          if (isDefined(job.id)) {
-            this.fairQueueScheduler.onJobStarted({ queueName, jobId: job.id });
-          }
+        try {
+          await withSentryIsolationScope(async () => {
+            applyWorkspaceSentryContextFromJobData(job.data);
 
-          const queueWaitMs = computeJobQueueWaitMs({ job, now: Date.now() });
-
-          if (isDefined(queueWaitMs)) {
-            this.metricsService.recordHistogram({
-              key: MetricsKeys.JobLatencyMs,
-              value: queueWaitMs,
-              unit: 'ms',
-              attributes: { queue: queueName, job_name: job.name },
-              bucketBoundaries: JOB_LATENCY_MS_BUCKET_BOUNDARIES,
-            });
-          }
-
-          // TODO: Correctly support for job.id
-          const timeStart = performance.now();
-          const logContext = buildJobLogContext({
-            jobData: job.data,
-            queueWaitMs,
-          });
-
-          this.logger.log(
-            `Processing job ${job.id} with name ${job.name} on queue ${queueName}${logContext}`,
-          );
-
-          try {
-            await handler({
-              data: job.data,
-              id: job.id ?? '',
-              name: job.name,
-              retryLimit: Math.max(0, (job.opts.attempts ?? 1) - 1),
-              attemptsMade: job.attemptsMade,
-              updateData: (data) => job.updateData(data),
-              updateProgress: (progress) => job.updateProgress(progress),
-              abortSignal,
-            });
-          } catch (error) {
-            if (
-              error instanceof MessageQueueException &&
-              error.code === MessageQueueExceptionCode.JOB_TOO_LARGE
-            ) {
-              throw new UnrecoverableError(error.message);
+            if (isDefined(job.id)) {
+              this.fairQueueScheduler.onJobStarted({
+                queueName,
+                jobId: job.id,
+              });
             }
 
-            throw error;
-          } finally {
-            this.metricsService.recordHistogram({
-              key: MetricsKeys.JobDurationMs,
-              value: performance.now() - timeStart,
-              unit: 'ms',
-              attributes: { queue: queueName, job_name: job.name },
-              bucketBoundaries: JOB_LATENCY_MS_BUCKET_BOUNDARIES,
+            const queueWaitMs = computeJobQueueWaitMs({ job, now: Date.now() });
+
+            if (isDefined(queueWaitMs)) {
+              this.metricsService.recordHistogram({
+                key: MetricsKeys.JobLatencyMs,
+                value: queueWaitMs,
+                unit: 'ms',
+                attributes: { queue: queueName, job_name: job.name },
+                bucketBoundaries: JOB_LATENCY_MS_BUCKET_BOUNDARIES,
+              });
+            }
+
+            // TODO: Correctly support for job.id
+            const timeStart = performance.now();
+            const logContext = buildJobLogContext({
+              jobData: job.data,
+              queueWaitMs,
             });
-          }
 
-          const executionTime = performance.now() - timeStart;
+            this.logger.log(
+              `Processing job ${job.id} with name ${job.name} on queue ${queueName}${logContext}`,
+            );
 
-          this.logger.log(
-            `Job ${job.id} with name ${job.name} processed on queue ${queueName} in ${executionTime.toFixed(2)}ms${logContext}`,
+            try {
+              await handler({
+                data: job.data,
+                id: job.id ?? '',
+                name: job.name,
+                retryLimit: Math.max(0, (job.opts.attempts ?? 1) - 1),
+                attemptsMade: job.attemptsMade,
+                updateData: (data) => job.updateData(data),
+                updateProgress: (progress) => job.updateProgress(progress),
+                abortSignal,
+              });
+            } catch (error) {
+              if (
+                error instanceof MessageQueueException &&
+                error.code === MessageQueueExceptionCode.JOB_TOO_LARGE
+              ) {
+                throw new UnrecoverableError(error.message);
+              }
+
+              throw error;
+            } finally {
+              this.metricsService.recordHistogram({
+                key: MetricsKeys.JobDurationMs,
+                value: performance.now() - timeStart,
+                unit: 'ms',
+                attributes: { queue: queueName, job_name: job.name },
+                bucketBoundaries: JOB_LATENCY_MS_BUCKET_BOUNDARIES,
+              });
+            }
+
+            const executionTime = performance.now() - timeStart;
+
+            this.logger.log(
+              `Job ${job.id} with name ${job.name} processed on queue ${queueName} in ${executionTime.toFixed(2)}ms${logContext}`,
+            );
+          });
+        } finally {
+          const remaining = Math.max(
+            0,
+            (this.activeJobCountByQueue.get(queueName) ?? 1) - 1,
           );
-        }),
+
+          this.activeJobCountByQueue.set(queueName, remaining);
+          if (remaining === 0 && this.isLazyActivationEnabled()) {
+            this.scheduleWorkerIdleSleep(queueName);
+          }
+        }
+      },
       workerOptions,
     );
 
@@ -697,6 +1257,13 @@ export class BullMQDriver
         opts: queueOptions,
       },
     );
+
+    if (
+      this.isLazyActivationEnabled() &&
+      this.workerRegistrations.has(queueName)
+    ) {
+      this.ensureWorkerActive(queueName);
+    }
   }
 
   async removeCron({
@@ -831,6 +1398,10 @@ export class BullMQDriver
         ),
       ],
     });
+
+    this.wakeWorkerForEnqueuedJobs(queueName, [
+      jobOptions?.delay ?? preparedJob.options.delay ?? 0,
+    ]);
 
     return job.id;
   }
@@ -1288,6 +1859,13 @@ export class BullMQDriver
           })),
         ),
     });
+
+    if (addedJobs.length > 0) {
+      this.wakeWorkerForEnqueuedJobs(
+        queueName,
+        jobsOptions.map((jobOpt) => jobOpt.delay ?? 0),
+      );
+    }
 
     const persistedScheduledAts = await this.findPersistedScheduledAts({
       queueName,

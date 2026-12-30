@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 
+import { isNonEmptyString } from '@sniptt/guards';
 import { Command, CommandRunner } from 'nest-commander';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -117,42 +118,95 @@ export class CronRegisterAllCommand extends CommandRunner {
 
     const isBillingEnabled = this.twentyConfigService.get('IS_BILLING_ENABLED');
 
-    const allCommands = [
+    const isImapSmtpCaldavEnabled = this.twentyConfigService.get(
+      'IS_IMAP_SMTP_CALDAV_ENABLED',
+    );
+
+    const isMessagingEnabled =
+      this.twentyConfigService.get('MESSAGING_PROVIDER_GMAIL_ENABLED') ||
+      this.twentyConfigService.get('MESSAGING_PROVIDER_MICROSOFT_ENABLED') ||
+      isImapSmtpCaldavEnabled;
+
+    const isCalendarEnabled =
+      this.twentyConfigService.get('CALENDAR_PROVIDER_GOOGLE_ENABLED') ||
+      this.twentyConfigService.get('CALENDAR_PROVIDER_MICROSOFT_ENABLED') ||
+      isImapSmtpCaldavEnabled;
+
+    const isWebhookSubscriptionRenewalEnabled = this.twentyConfigService.get(
+      'IS_CONNECTED_ACCOUNT_WEBHOOK_SUBSCRIPTION_ENABLED',
+    );
+
+    const isCloudflareDnsEnabled = isNonEmptyString(
+      this.twentyConfigService.get('CLOUDFLARE_API_KEY'),
+    );
+
+    const isClickHouseEnabled = isNonEmptyString(
+      this.twentyConfigService.get('CLICKHOUSE_URL'),
+    );
+
+    const isEnterpriseKeyConfigured = isNonEmptyString(
+      this.twentyConfigService.get('ENTERPRISE_KEY'),
+    );
+
+    const allCommands: Array<{
+      name: string;
+      command: { run: () => Promise<void> };
+      isEnabled?: boolean;
+      cronJobName?: string;
+    }> = [
       {
         name: 'MessagingMessagesImport',
         command: this.messagingMessagesImportCronCommand,
+        isEnabled: isMessagingEnabled,
+        cronJobName: 'MessagingMessagesImportCronJob',
       },
       {
         name: 'MessagingMessageListFetch',
         command: this.messagingMessageListFetchCronCommand,
+        isEnabled: isMessagingEnabled,
+        cronJobName: 'MessagingMessageListFetchCronJob',
       },
       {
         name: 'MessagingOngoingStale',
         command: this.messagingOngoingStaleCronCommand,
+        isEnabled: isMessagingEnabled,
+        cronJobName: 'MessagingOngoingStaleCronJob',
       },
       {
         name: 'MessagingRelaunchFailedMessageChannels',
         command: this.messagingRelaunchFailedMessageChannelsCronCommand,
+        isEnabled: isMessagingEnabled,
+        cronJobName: 'MessagingRelaunchFailedMessageChannelsCronJob',
       },
       {
         name: 'CalendarEventListFetch',
         command: this.calendarEventListFetchCronCommand,
+        isEnabled: isCalendarEnabled,
+        cronJobName: 'CalendarEventListFetchCronJob',
       },
       {
         name: 'CalendarEventsImport',
         command: this.calendarEventsImportCronCommand,
+        isEnabled: isCalendarEnabled,
+        cronJobName: 'CalendarEventsImportCronJob',
       },
       {
         name: 'CalendarOngoingStale',
         command: this.calendarOngoingStaleCronCommand,
+        isEnabled: isCalendarEnabled,
+        cronJobName: 'CalendarOngoingStaleCronJob',
       },
       {
         name: 'CalendarRelaunchFailedCalendarChannels',
         command: this.calendarRelaunchFailedCalendarChannelsCronCommand,
+        isEnabled: isCalendarEnabled,
+        cronJobName: 'CalendarRelaunchFailedCalendarChannelsCronJob',
       },
       {
         name: 'WebhookSubscriptionRenewal',
         command: this.webhookSubscriptionRenewalCronCommand,
+        isEnabled: isWebhookSubscriptionRenewalEnabled,
+        cronJobName: 'WebhookSubscriptionRenewalCronJob',
       },
       {
         name: 'EmailingOngoingStale',
@@ -165,10 +219,14 @@ export class CronRegisterAllCommand extends CommandRunner {
       {
         name: 'CheckCustomDomainValidRecords',
         command: this.checkCustomDomainValidRecordsCronCommand,
+        isEnabled: isCloudflareDnsEnabled,
+        cronJobName: 'CheckCustomDomainValidRecordsCronJob',
       },
       {
         name: 'CheckPublicDomainsValidRecords',
         command: this.checkPublicDomainsValidRecordsCronCommand,
+        isEnabled: isCloudflareDnsEnabled,
+        cronJobName: 'CheckPublicDomainsValidRecordsCronJob',
       },
       {
         name: 'CheckEmailingDomainVerification',
@@ -205,20 +263,26 @@ export class CronRegisterAllCommand extends CommandRunner {
       {
         name: 'EventLogCleanup',
         command: this.eventLogCleanupCronCommand,
+        isEnabled: isClickHouseEnabled,
+        cronJobName: 'EventLogCleanupCronJob',
       },
       {
         name: 'MarketplaceCatalogSync',
         command: this.marketplaceCatalogSyncCronCommand,
         isEnabled: isMarketplaceCatalogSyncEnabled,
+        cronJobName: 'MarketplaceCatalogSyncCronJob',
       },
       {
         name: 'EnterpriseKeyValidation',
         command: this.enterpriseKeyValidationCronCommand,
+        isEnabled: isEnterpriseKeyConfigured,
+        cronJobName: 'EnterpriseKeyValidationCronJob',
       },
       {
         name: 'RotateSigningKeys',
         command: this.rotateSigningKeysCronCommand,
         isEnabled: isSigningKeyAutoRotationEnabled,
+        cronJobName: 'RotateSigningKeysCronJob',
       },
       {
         name: 'StaleRegistrationCleanup',
@@ -240,11 +304,13 @@ export class CronRegisterAllCommand extends CommandRunner {
         name: 'BillingReminder',
         command: this.billingReminderCronCommand,
         isEnabled: isBillingEnabled,
+        cronJobName: 'BillingReminderCronJob',
       },
       {
         name: 'UsageLimitInstanceOverrideExpiry',
         command: this.usageLimitInstanceOverrideExpiryCronCommand,
         isEnabled: isBillingEnabled,
+        cronJobName: 'UsageLimitInstanceOverrideExpiryCronJob',
       },
       {
         name: 'UserSessionCleanup',
@@ -258,8 +324,18 @@ export class CronRegisterAllCommand extends CommandRunner {
     const successes: string[] = [];
     const skipped: string[] = [];
 
-    for (const { name, command, isEnabled = true } of allCommands) {
+    for (const {
+      name,
+      command,
+      isEnabled = true,
+      cronJobName,
+    } of allCommands) {
       if (!isEnabled) {
+        if (isNonEmptyString(cronJobName)) {
+          await this.cronMessageQueueService.removeCron({
+            jobName: cronJobName,
+          });
+        }
         this.logger.log(`Skipping ${name} cron job (disabled by config)`);
         skipped.push(name);
         continue;

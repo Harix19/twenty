@@ -1871,6 +1871,38 @@ export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.ADVANCED_SETTINGS,
     description:
+      'Keep BullMQ queue workers dormant until jobs arrive and close idle worker connections after WORKER_IDLE_SLEEP_MS. Eliminates 30+ persistent blocking Redis polling sockets on idle instances.',
+    isEnvOnly: true,
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  WORKER_LAZY_ACTIVATION_ENABLED = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Idle duration in milliseconds before a lazy-activated BullMQ worker closes its blocking Redis connection and returns to dormant state.',
+    isEnvOnly: true,
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsOptional()
+  WORKER_IDLE_SLEEP_MS = 30_000;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Optional interval in milliseconds to scan dormant BullMQ queues in Redis when WORKER_LAZY_ACTIVATION_ENABLED is true. Set to 0 (default) for zero background polling in single-process mode, or a positive value (e.g. 10000) for standalone worker containers.',
+    isEnvOnly: true,
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsOptional()
+  WORKER_LAZY_POLL_INTERVAL_MS = 0;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
       'Maximum size in bytes of a single job (serialized data and options)',
     type: ConfigVariableType.NUMBER,
   })

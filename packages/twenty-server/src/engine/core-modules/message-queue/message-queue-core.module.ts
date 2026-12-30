@@ -60,6 +60,7 @@ export class MessageQueueCoreModule extends ConfigurableModuleClass {
       ],
       exports: [
         ...(dynamicModule.exports ?? []),
+        QUEUE_DRIVER,
         ApplicationJobEnqueueThrottlerService,
         MessageQueueWorkerDrainService,
         ...Object.values(MessageQueue).map((queueName) =>
@@ -103,6 +104,7 @@ export class MessageQueueCoreModule extends ConfigurableModuleClass {
       ],
       exports: [
         ...(dynamicModule.exports ?? []),
+        QUEUE_DRIVER,
         ApplicationJobEnqueueThrottlerService,
         MessageQueueWorkerDrainService,
         ...Object.values(MessageQueue).map((queueName) =>

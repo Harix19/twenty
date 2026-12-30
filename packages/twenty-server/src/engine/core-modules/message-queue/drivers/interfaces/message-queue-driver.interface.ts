@@ -59,6 +59,7 @@ export interface MessageQueueDriver {
   }): Promise<void>;
   register?(queueName: MessageQueue): void;
   closeWorkers?(): Promise<void>;
+  getDormantLazyWorkerQueues?(): MessageQueue[];
   getInFlightJobs?<T extends MessageQueueJobData>(
     queueName: MessageQueue,
   ): Promise<InFlightQueueJob<T>[]>;
