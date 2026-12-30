@@ -9,109 +9,86 @@ import {
 } from '@lingui/core';
 import { compileMessage } from '@lingui/message-utils/compileMessage';
 import { type APP_LOCALES, SOURCE_LOCALE } from 'twenty-shared/translations';
+import { isDefined } from 'twenty-shared/utils';
 
-import { messages as afMessages } from 'src/engine/core-modules/i18n/locales/generated/af-ZA';
-import { messages as arMessages } from 'src/engine/core-modules/i18n/locales/generated/ar-SA';
-import { messages as caMessages } from 'src/engine/core-modules/i18n/locales/generated/ca-ES';
-import { messages as csMessages } from 'src/engine/core-modules/i18n/locales/generated/cs-CZ';
-import { messages as daMessages } from 'src/engine/core-modules/i18n/locales/generated/da-DK';
-import { messages as deMessages } from 'src/engine/core-modules/i18n/locales/generated/de-DE';
-import { messages as elMessages } from 'src/engine/core-modules/i18n/locales/generated/el-GR';
-import { messages as enMessages } from 'src/engine/core-modules/i18n/locales/generated/en';
-import { messages as esMessages } from 'src/engine/core-modules/i18n/locales/generated/es-ES';
-import { messages as faMessages } from 'src/engine/core-modules/i18n/locales/generated/fa-IR';
-import { messages as fiMessages } from 'src/engine/core-modules/i18n/locales/generated/fi-FI';
-import { messages as frMessages } from 'src/engine/core-modules/i18n/locales/generated/fr-FR';
-import { messages as heMessages } from 'src/engine/core-modules/i18n/locales/generated/he-IL';
-import { messages as huMessages } from 'src/engine/core-modules/i18n/locales/generated/hu-HU';
-import { messages as hyMessages } from 'src/engine/core-modules/i18n/locales/generated/hy-AM';
-import { messages as idMessages } from 'src/engine/core-modules/i18n/locales/generated/id-ID';
-import { messages as itMessages } from 'src/engine/core-modules/i18n/locales/generated/it-IT';
-import { messages as jaMessages } from 'src/engine/core-modules/i18n/locales/generated/ja-JP';
-import { messages as koMessages } from 'src/engine/core-modules/i18n/locales/generated/ko-KR';
-import { messages as nlMessages } from 'src/engine/core-modules/i18n/locales/generated/nl-NL';
-import { messages as noMessages } from 'src/engine/core-modules/i18n/locales/generated/no-NO';
-import { messages as plMessages } from 'src/engine/core-modules/i18n/locales/generated/pl-PL';
-import { messages as pseudoEnMessages } from 'src/engine/core-modules/i18n/locales/generated/pseudo-en';
-import { messages as ptBRMessages } from 'src/engine/core-modules/i18n/locales/generated/pt-BR';
-import { messages as ptPTMessages } from 'src/engine/core-modules/i18n/locales/generated/pt-PT';
-import { messages as roMessages } from 'src/engine/core-modules/i18n/locales/generated/ro-RO';
-import { messages as ruMessages } from 'src/engine/core-modules/i18n/locales/generated/ru-RU';
-import { messages as srCyrlMessages } from 'src/engine/core-modules/i18n/locales/generated/sr-Cyrl';
-import { messages as srLatnMessages } from 'src/engine/core-modules/i18n/locales/generated/sr-Latn';
-import { messages as svMessages } from 'src/engine/core-modules/i18n/locales/generated/sv-SE';
-import { messages as trMessages } from 'src/engine/core-modules/i18n/locales/generated/tr-TR';
-import { messages as ukMessages } from 'src/engine/core-modules/i18n/locales/generated/uk-UA';
-import { messages as uzMessages } from 'src/engine/core-modules/i18n/locales/generated/uz-UZ';
-import { messages as viMessages } from 'src/engine/core-modules/i18n/locales/generated/vi-VN';
-import { messages as zhHansMessages } from 'src/engine/core-modules/i18n/locales/generated/zh-CN';
-import { messages as zhHantMessages } from 'src/engine/core-modules/i18n/locales/generated/zh-TW';
+type LocaleCatalogModule = { messages: Messages };
+
+// Explicit literal specifiers keep static analyzers (Knip, bundlers) aware of every catalog while loading non-source locales on demand.
+const LOCALE_CATALOG_LOADERS: Record<
+  keyof typeof APP_LOCALES,
+  () => LocaleCatalogModule
+> = {
+  en: () => require('./locales/generated/en'),
+  'pseudo-en': () => require('./locales/generated/pseudo-en'),
+  'af-ZA': () => require('./locales/generated/af-ZA'),
+  'ar-SA': () => require('./locales/generated/ar-SA'),
+  'ca-ES': () => require('./locales/generated/ca-ES'),
+  'cs-CZ': () => require('./locales/generated/cs-CZ'),
+  'da-DK': () => require('./locales/generated/da-DK'),
+  'de-DE': () => require('./locales/generated/de-DE'),
+  'el-GR': () => require('./locales/generated/el-GR'),
+  'es-ES': () => require('./locales/generated/es-ES'),
+  'fa-IR': () => require('./locales/generated/fa-IR'),
+  'fi-FI': () => require('./locales/generated/fi-FI'),
+  'fr-FR': () => require('./locales/generated/fr-FR'),
+  'he-IL': () => require('./locales/generated/he-IL'),
+  'hu-HU': () => require('./locales/generated/hu-HU'),
+  'hy-AM': () => require('./locales/generated/hy-AM'),
+  'id-ID': () => require('./locales/generated/id-ID'),
+  'it-IT': () => require('./locales/generated/it-IT'),
+  'ja-JP': () => require('./locales/generated/ja-JP'),
+  'ko-KR': () => require('./locales/generated/ko-KR'),
+  'nl-NL': () => require('./locales/generated/nl-NL'),
+  'no-NO': () => require('./locales/generated/no-NO'),
+  'pl-PL': () => require('./locales/generated/pl-PL'),
+  'pt-BR': () => require('./locales/generated/pt-BR'),
+  'pt-PT': () => require('./locales/generated/pt-PT'),
+  'ro-RO': () => require('./locales/generated/ro-RO'),
+  'ru-RU': () => require('./locales/generated/ru-RU'),
+  'sr-Cyrl': () => require('./locales/generated/sr-Cyrl'),
+  'sr-Latn': () => require('./locales/generated/sr-Latn'),
+  'sv-SE': () => require('./locales/generated/sv-SE'),
+  'tr-TR': () => require('./locales/generated/tr-TR'),
+  'uk-UA': () => require('./locales/generated/uk-UA'),
+  'uz-UZ': () => require('./locales/generated/uz-UZ'),
+  'vi-VN': () => require('./locales/generated/vi-VN'),
+  'zh-CN': () => require('./locales/generated/zh-CN'),
+  'zh-TW': () => require('./locales/generated/zh-TW'),
+};
 
 @Injectable()
 export class I18nService implements OnModuleInit {
-  private i18nInstancesMap: Record<keyof typeof APP_LOCALES, I18n> =
-    {} as Record<keyof typeof APP_LOCALES, I18n>;
+  private i18nInstancesMap: Partial<Record<keyof typeof APP_LOCALES, I18n>> =
+    {};
 
   async loadTranslations() {
+    const { messages: sourceMessages } =
+      LOCALE_CATALOG_LOADERS[SOURCE_LOCALE]();
+
     // The global singleton backs server-side t`` with no compiled catalog, so it needs a runtime compiler; since lingui 5.9 it also throws unless a locale is active.
     i18n.setMessagesCompiler(compileMessage);
-    i18n.load(SOURCE_LOCALE, enMessages);
+    i18n.load(SOURCE_LOCALE, sourceMessages);
     i18n.activate(SOURCE_LOCALE);
 
-    const messagesByLocale: Record<keyof typeof APP_LOCALES, Messages> = {
-      en: enMessages,
-      'pseudo-en': pseudoEnMessages,
-      'af-ZA': afMessages,
-      'ar-SA': arMessages,
-      'ca-ES': caMessages,
-      'cs-CZ': csMessages,
-      'da-DK': daMessages,
-      'de-DE': deMessages,
-      'el-GR': elMessages,
-      'es-ES': esMessages,
-      'fa-IR': faMessages,
-      'fi-FI': fiMessages,
-      'fr-FR': frMessages,
-      'he-IL': heMessages,
-      'hu-HU': huMessages,
-      'hy-AM': hyMessages,
-      'id-ID': idMessages,
-      'it-IT': itMessages,
-      'ja-JP': jaMessages,
-      'ko-KR': koMessages,
-      'nl-NL': nlMessages,
-      'no-NO': noMessages,
-      'pl-PL': plMessages,
-      'pt-BR': ptBRMessages,
-      'pt-PT': ptPTMessages,
-      'ro-RO': roMessages,
-      'ru-RU': ruMessages,
-      'sr-Cyrl': srCyrlMessages,
-      'sr-Latn': srLatnMessages,
-      'sv-SE': svMessages,
-      'tr-TR': trMessages,
-      'uk-UA': ukMessages,
-      'uz-UZ': uzMessages,
-      'vi-VN': viMessages,
-      'zh-CN': zhHansMessages,
-      'zh-TW': zhHantMessages,
-    };
-
-    (
-      Object.entries(messagesByLocale) as [keyof typeof APP_LOCALES, Messages][]
-    ).forEach(([locale, messages]) => {
-      const localeI18n = setupI18n();
-
-      localeI18n.setMessagesCompiler(compileMessage);
-      localeI18n.load(locale, messages);
-      localeI18n.activate(locale);
-
-      this.i18nInstancesMap[locale] = localeI18n;
-    });
+    this.registerLocaleInstance(SOURCE_LOCALE, sourceMessages);
   }
 
-  getI18nInstance(locale: keyof typeof APP_LOCALES) {
-    return this.i18nInstancesMap[locale];
+  getI18nInstance(locale: keyof typeof APP_LOCALES): I18n {
+    const existing = this.i18nInstancesMap[locale];
+
+    if (isDefined(existing)) {
+      return existing;
+    }
+
+    const loader = LOCALE_CATALOG_LOADERS[locale];
+
+    if (!isDefined(loader)) {
+      return undefined as unknown as I18n;
+    }
+
+    const { messages } = loader();
+
+    return this.registerLocaleInstance(locale, messages);
   }
 
   translateMessage({
@@ -125,12 +102,27 @@ export class I18nService implements OnModuleInit {
     locale?: keyof typeof APP_LOCALES;
     options?: MessageOptions;
   }) {
-    const i18n = this.getI18nInstance(locale);
+    const localeI18n = this.getI18nInstance(locale);
 
-    return i18n._(messageId, values, options);
+    return localeI18n._(messageId, values, options);
   }
 
   async onModuleInit() {
     await this.loadTranslations();
+  }
+
+  private registerLocaleInstance(
+    locale: keyof typeof APP_LOCALES,
+    messages: Messages,
+  ): I18n {
+    const localeI18n = setupI18n();
+
+    localeI18n.setMessagesCompiler(compileMessage);
+    localeI18n.load(locale, messages);
+    localeI18n.activate(locale);
+
+    this.i18nInstancesMap[locale] = localeI18n;
+
+    return localeI18n;
   }
 }
