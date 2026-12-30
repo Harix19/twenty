@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  type OnModuleDestroy,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
@@ -21,9 +16,7 @@ type MonitoredJob = {
 };
 
 @Injectable()
-export class EventLoopStallMonitorService
-  implements OnModuleInit, OnModuleDestroy
-{
+export class EventLoopStallMonitorService implements OnModuleDestroy {
   private readonly logger = new Logger(EventLoopStallMonitorService.name);
 
   private readonly jobs = new Map<symbol, MonitoredJob>();
@@ -32,16 +25,8 @@ export class EventLoopStallMonitorService
   private lastLogAt = 0;
   private suppressedStallCount = 0;
 
-  onModuleInit() {
-    this.lastTickAt = Date.now();
-    this.tickHandle = setInterval(() => this.tick(), TICK_INTERVAL_MS);
-    this.tickHandle.unref();
-  }
-
   onModuleDestroy() {
-    if (isDefined(this.tickHandle)) {
-      clearInterval(this.tickHandle);
-    }
+    this.stopTicking();
   }
 
   registerJobStart({
@@ -61,8 +46,28 @@ export class EventLoopStallMonitorService
       workspaceId,
       startedAt: Date.now(),
     });
+    this.ensureTicking();
 
     return token;
+  }
+
+  private ensureTicking() {
+    if (isDefined(this.tickHandle)) {
+      return;
+    }
+
+    this.lastTickAt = Date.now();
+    this.tickHandle = setInterval(() => this.tick(), TICK_INTERVAL_MS);
+    this.tickHandle.unref();
+  }
+
+  private stopTicking() {
+    if (!isDefined(this.tickHandle)) {
+      return;
+    }
+
+    clearInterval(this.tickHandle);
+    this.tickHandle = undefined;
   }
 
   // Jobs are kept until the next tick instead of being removed: after a long
@@ -98,6 +103,10 @@ export class EventLoopStallMonitorService
       if (isDefined(job.endedAt) && job.endedAt < previousTickAt) {
         this.jobs.delete(token);
       }
+    }
+
+    if (this.jobs.size === 0) {
+      this.stopTicking();
     }
   }
 

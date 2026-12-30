@@ -1,11 +1,6 @@
 /* @license Enterprise */
 
-import {
-  Injectable,
-  Logger,
-  type OnModuleDestroy,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 
 import { isDefined } from 'twenty-shared/utils';
 
@@ -23,11 +18,12 @@ import { WorkspaceEventEmitter } from 'src/engine/workspace-event-emitter/worksp
 const MAX_BUFFERED_ROLLUPS = 10_000;
 
 @Injectable()
-export class UsageRecorderService implements OnModuleInit, OnModuleDestroy {
+export class UsageRecorderService implements OnModuleDestroy {
   private readonly logger = new Logger(UsageRecorderService.name);
   private readonly buffer = new UsageRollupBuffer(MAX_BUFFERED_ROLLUPS);
   private flushTimer: NodeJS.Timeout | null = null;
   private pendingFlush: Promise<void> = Promise.resolve();
+  private isStopping = false;
 
   constructor(
     private readonly workspaceEventEmitter: WorkspaceEventEmitter,
@@ -36,26 +32,37 @@ export class UsageRecorderService implements OnModuleInit, OnModuleDestroy {
     private readonly billingCreditAllowanceService: BillingCreditAllowanceService,
   ) {}
 
-  onModuleInit() {
-    this.flushTimer = setInterval(
-      () => void this.flush(),
-      this.twentyConfigService.get('USAGE_ROLLUP_FLUSH_INTERVAL_MS'),
-    );
-
-    this.flushTimer.unref();
-  }
-
   async onModuleDestroy() {
     await this.flushAndStop();
   }
 
   async flushAndStop(): Promise<void> {
-    if (isDefined(this.flushTimer)) {
-      clearInterval(this.flushTimer);
-      this.flushTimer = null;
-    }
+    this.isStopping = true;
+    this.clearFlushTimer();
 
     await this.flush();
+  }
+
+  private scheduleFlush(): void {
+    if (this.isStopping || isDefined(this.flushTimer)) {
+      return;
+    }
+
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      void this.flush();
+    }, this.twentyConfigService.get('USAGE_ROLLUP_FLUSH_INTERVAL_MS'));
+
+    this.flushTimer.unref();
+  }
+
+  private clearFlushTimer(): void {
+    if (!isDefined(this.flushTimer)) {
+      return;
+    }
+
+    clearTimeout(this.flushTimer);
+    this.flushTimer = null;
   }
 
   isEnabled(): boolean {
@@ -87,7 +94,10 @@ export class UsageRecorderService implements OnModuleInit, OnModuleDestroy {
     this.buffer.increment(workspaceId, this.withDefaults(input));
 
     if (this.buffer.isFull) {
+      this.clearFlushTimer();
       void this.flush();
+    } else {
+      this.scheduleFlush();
     }
   }
 
@@ -131,6 +141,7 @@ export class UsageRecorderService implements OnModuleInit, OnModuleDestroy {
     this.logger.warn(
       `Failed to flush usage rollups for ${failedEntries.length}/${entries.length} workspace(s); re-buffered for next flush`,
     );
+    this.scheduleFlush();
   }
 
   private async dispatchRollups(

@@ -133,6 +133,9 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
 
   private readonly logger = new Logger(WorkspaceCacheService.name);
   private readonly cacheVersion: string;
+  private readonly maxLocalCacheEntries: number;
+  private readonly localEntryTtlMs: number;
+  private readonly minIdleBeforePackingMs: number;
 
   constructor(
     @InjectCacheStorage(CacheStorageNamespace.EngineWorkspace)
@@ -145,6 +148,24 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
     twentyConfigService: TwentyConfigService,
   ) {
     this.cacheVersion = getWorkspaceCacheVersion(twentyConfigService);
+    this.maxLocalCacheEntries = this.readPositiveConfigNumber(
+      twentyConfigService.get('WORKSPACE_CACHE_MAX_LOCAL_ENTRIES'),
+      MAX_LOCAL_CACHE_ENTRIES,
+    );
+    this.localEntryTtlMs = this.readPositiveConfigNumber(
+      twentyConfigService.get('WORKSPACE_CACHE_LOCAL_ENTRY_TTL_MS'),
+      LOCAL_ENTRY_TTL_MS,
+    );
+    this.minIdleBeforePackingMs = this.readPositiveConfigNumber(
+      twentyConfigService.get('WORKSPACE_CACHE_MIN_IDLE_BEFORE_PACKING_MS'),
+      MIN_IDLE_BEFORE_PACKING_MS,
+    );
+  }
+
+  private readPositiveConfigNumber(value: unknown, fallback: number): number {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? value
+      : fallback;
   }
 
   async onModuleInit() {
@@ -204,31 +225,74 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
     }
 
     this.cacheMetricsService.start(this.localCache);
-    this.startMaintenanceTimers();
   }
 
   onModuleDestroy(): void {
-    if (isDefined(this.sweepTimer)) {
-      clearInterval(this.sweepTimer);
-    }
-    if (isDefined(this.packingTimer)) {
-      clearInterval(this.packingTimer);
-    }
+    this.stopSweepTimer();
+    this.stopPackingTimer();
     this.cacheMetricsService.stop();
   }
 
-  private startMaintenanceTimers(): void {
+  private ensureSweepTimerStarted(): void {
+    if (isDefined(this.sweepTimer)) {
+      return;
+    }
+
     this.sweepTimer = setInterval(
       () => this.sweepLocalCache(),
       LOCAL_CACHE_SWEEP_INTERVAL_MS,
     );
     this.sweepTimer.unref();
+  }
+
+  private stopSweepTimer(): void {
+    if (!isDefined(this.sweepTimer)) {
+      return;
+    }
+
+    clearInterval(this.sweepTimer);
+    this.sweepTimer = undefined;
+  }
+
+  private ensurePackingTimerStarted(): void {
+    if (isDefined(this.packingTimer)) {
+      return;
+    }
 
     this.packingTimer = setInterval(
       () => this.runPacking(),
       PACKING_INTERVAL_MS,
     );
     this.packingTimer.unref();
+  }
+
+  private stopPackingTimer(): void {
+    if (!isDefined(this.packingTimer)) {
+      return;
+    }
+
+    clearInterval(this.packingTimer);
+    this.packingTimer = undefined;
+  }
+
+  private hasUnpackedPackableVersions(): boolean {
+    for (const [localKey, entry] of this.localCache) {
+      const keyName = getKeyNameFromLocalCacheKey(
+        localKey,
+      ) as WorkspaceCacheKeyName;
+
+      if (this.localDataOnlyKeys.has(keyName)) {
+        continue;
+      }
+
+      for (const version of entry.versions.values()) {
+        if (version.state === 'live') {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   public async getOrRecompute<
@@ -401,6 +465,10 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
       loadEntries,
     );
 
+    if (this.memoizer.size > 0) {
+      this.ensureSweepTimerStarted();
+    }
+
     return result as CacheEntriesResult;
   }
 
@@ -537,6 +605,10 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
         return this.cacheStorage.expire(key, WORKSPACE_CACHE_TTL_MS);
       }),
     );
+
+    if (this.recentlyRenewedKeys.size > 0) {
+      this.ensureSweepTimerStarted();
+    }
   }
 
   public async flush(
@@ -607,6 +679,14 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
       if (localKey.endsWith(`:${workspaceId}`)) {
         this.localCache.delete(localKey);
       }
+    }
+
+    if (this.localCache.size === 0 && this.memoizer.size === 0) {
+      this.stopSweepTimer();
+    }
+
+    if (!this.hasUnpackedPackableVersions()) {
+      this.stopPackingTimer();
     }
   }
 
@@ -1001,22 +1081,44 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
     entry.lastHashCheckedAt = Date.now();
 
     this.cleanupStaleVersions(entry);
+    this.ensureSweepTimerStarted();
+
+    if (!this.localDataOnlyKeys.has(keyName)) {
+      this.ensurePackingTimerStarted();
+    }
   }
 
   private sweepLocalCache(): void {
     this.recentlyRenewedKeys.clear();
+    void this.memoizer.clearExpiredKeys().finally(() => {
+      if (
+        this.localCache.size === 0 &&
+        this.memoizer.size === 0 &&
+        this.recentlyRenewedKeys.size === 0
+      ) {
+        this.stopSweepTimer();
+      }
+    });
 
     const now = Date.now();
 
     const evicted = sweepLocalCache(this.localCache, now, {
-      ttlMs: LOCAL_ENTRY_TTL_MS,
+      ttlMs: this.localEntryTtlMs,
       maxEntriesByKeyName: MAX_LOCAL_ENTRIES_BY_KEY_NAME,
-      globalMaxEntries: MAX_LOCAL_CACHE_ENTRIES,
+      globalMaxEntries: this.maxLocalCacheEntries,
       minEvict: MIN_EVICT_KEYS,
     });
 
     if (evicted > 0) {
       this.cacheMetricsService.recordEviction(evicted);
+    }
+
+    if (this.localCache.size === 0 && this.memoizer.size === 0) {
+      this.stopSweepTimer();
+    }
+
+    if (!this.hasUnpackedPackableVersions()) {
+      this.stopPackingTimer();
     }
   }
 
@@ -1025,7 +1127,7 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
 
     const { packed, pending } = packIdleVersions({
       localCache: this.localCache,
-      minIdleMs: MIN_IDLE_BEFORE_PACKING_MS,
+      minIdleMs: this.minIdleBeforePackingMs,
       ponderationBudget: PACKING_PONDERATION_BUDGET,
       ponderationOf: (localKey) =>
         this.packingPonderationByKey.get(
@@ -1051,6 +1153,10 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
       packed,
       pending,
     });
+
+    if (!this.hasUnpackedPackableVersions()) {
+      this.stopPackingTimer();
+    }
   }
 
   private readVersion({
@@ -1080,6 +1186,10 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
       data,
       lastReadAt: Date.now(),
     });
+
+    if (!this.localDataOnlyKeys.has(keyName)) {
+      this.ensurePackingTimerStarted();
+    }
 
     this.cacheMetricsService.recordUnpacking(
       (performance.now() - unpackStartedAt) / 1000,

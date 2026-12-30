@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  type OnModuleDestroy,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 
 import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 
@@ -20,9 +15,7 @@ const METRIC_EVENT_FLUSH_INTERVAL_MS = 10_000;
 const MAX_BUFFERED_METRIC_EVENTS = 10_000;
 
 @Injectable()
-export class ApplicationRepeatedEventRecorderService
-  implements OnModuleInit, OnModuleDestroy
-{
+export class ApplicationRepeatedEventRecorderService implements OnModuleDestroy {
   private readonly logger = new Logger(
     ApplicationRepeatedEventRecorderService.name,
   );
@@ -31,6 +24,7 @@ export class ApplicationRepeatedEventRecorderService
   private flushTimer: NodeJS.Timeout | null = null;
   private pendingFlush: Promise<void> = Promise.resolve();
   private isFlushQueued = false;
+  private isStopping = false;
 
   constructor(
     private readonly eventLogEmitterService: EventLogEmitterService,
@@ -38,26 +32,37 @@ export class ApplicationRepeatedEventRecorderService
     private readonly cacheStorageService: CacheStorageService,
   ) {}
 
-  onModuleInit() {
-    this.flushTimer = setInterval(
-      () => void this.flushMetricEvents(),
-      METRIC_EVENT_FLUSH_INTERVAL_MS,
-    );
-
-    this.flushTimer.unref();
-  }
-
   async onModuleDestroy() {
     await this.flushAndStop();
   }
 
   async flushAndStop(): Promise<void> {
-    if (isDefined(this.flushTimer)) {
-      clearInterval(this.flushTimer);
-      this.flushTimer = null;
-    }
+    this.isStopping = true;
+    this.clearFlushTimer();
 
     await this.flushMetricEvents();
+  }
+
+  private scheduleFlush(): void {
+    if (this.isStopping || isDefined(this.flushTimer)) {
+      return;
+    }
+
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      void this.flushMetricEvents();
+    }, METRIC_EVENT_FLUSH_INTERVAL_MS);
+
+    this.flushTimer.unref();
+  }
+
+  private clearFlushTimer(): void {
+    if (!isDefined(this.flushTimer)) {
+      return;
+    }
+
+    clearTimeout(this.flushTimer);
+    this.flushTimer = null;
   }
 
   record({
@@ -77,7 +82,10 @@ export class ApplicationRepeatedEventRecorderService
     });
 
     if (this.metricEventRollupBuffer.isFull) {
+      this.clearFlushTimer();
       void this.flushMetricEvents();
+    } else {
+      this.scheduleFlush();
     }
 
     this.recordLogIfFirstInWindow(entry).catch((error) => {

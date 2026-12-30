@@ -24,6 +24,10 @@ export class PromiseMemoizer<T> {
     this.ttlMs = ttlMs;
   }
 
+  get size(): number {
+    return this.cache.size;
+  }
+
   async memoizePromiseAndExecute(
     cacheKey: CacheKey,
     factory: AsyncFactoryCallback<T>,

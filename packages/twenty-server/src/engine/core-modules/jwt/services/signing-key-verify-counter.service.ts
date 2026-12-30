@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  type OnModuleDestroy,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 
 import { isDefined } from 'twenty-shared/utils';
 
@@ -25,36 +20,47 @@ export type SigningKeyUsage = {
 };
 
 @Injectable()
-export class SigningKeyVerifyCounterService
-  implements OnModuleInit, OnModuleDestroy
-{
+export class SigningKeyVerifyCounterService implements OnModuleDestroy {
   private readonly logger = new Logger(SigningKeyVerifyCounterService.name);
 
   private pendingCounts = new Map<string, number>();
-  private flushIntervalHandle: NodeJS.Timeout | null = null;
+  private flushTimerHandle: NodeJS.Timeout | null = null;
+  private isStopping = false;
 
   constructor(
     @InjectCacheStorage(CacheStorageNamespace.EngineMetrics)
     private readonly cacheStorage: CacheStorageService,
   ) {}
 
-  onModuleInit() {
-    this.flushIntervalHandle = setInterval(() => {
+  async onModuleDestroy() {
+    this.isStopping = true;
+    this.clearFlushTimer();
+
+    await this.flush();
+  }
+
+  private scheduleFlush(): void {
+    if (this.isStopping || isDefined(this.flushTimerHandle)) {
+      return;
+    }
+
+    this.flushTimerHandle = setTimeout(() => {
+      this.flushTimerHandle = null;
       void this.flush();
     }, FLUSH_INTERVAL_MS);
 
-    if (isDefined(this.flushIntervalHandle.unref)) {
-      this.flushIntervalHandle.unref();
+    if (isDefined(this.flushTimerHandle.unref)) {
+      this.flushTimerHandle.unref();
     }
   }
 
-  async onModuleDestroy() {
-    if (isDefined(this.flushIntervalHandle)) {
-      clearInterval(this.flushIntervalHandle);
-      this.flushIntervalHandle = null;
+  private clearFlushTimer(): void {
+    if (!isDefined(this.flushTimerHandle)) {
+      return;
     }
 
-    await this.flush();
+    clearTimeout(this.flushTimerHandle);
+    this.flushTimerHandle = null;
   }
 
   recordKidVerify(kid: string): void {
@@ -116,9 +122,12 @@ export class SigningKeyVerifyCounterService
     const key = this.buildBucketKey(bucketId, Date.now());
 
     this.pendingCounts.set(key, (this.pendingCounts.get(key) ?? 0) + 1);
+    this.scheduleFlush();
   }
 
   private async flush(): Promise<void> {
+    this.clearFlushTimer();
+
     if (this.pendingCounts.size === 0) {
       return;
     }
@@ -162,6 +171,7 @@ export class SigningKeyVerifyCounterService
       this.logger.warn(
         `Failed to flush ${failedCount}/${entries.length} signing key verify bucket(s); re-buffered for next flush`,
       );
+      this.scheduleFlush();
     }
   }
 
