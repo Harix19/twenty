@@ -1,5 +1,4 @@
 import { isNonEmptyString } from '@sniptt/guards';
-import psl from 'psl';
 
 import { isParsedDomain } from 'src/modules/contact-creation-manager/types/is-psl-parsed-domain.type';
 import { UNSUBSCRIBE_KEYWORD_PATTERN } from 'src/modules/messaging/message-import-manager/constants/unsubscribe-keyword-pattern.constant';
@@ -18,6 +17,7 @@ export const isUnsubscribeEmail = (email: string): boolean => {
     return false;
   }
 
+  const psl = require('psl') as typeof import('psl');
   const parsedDomain = psl.parse(normalizedEmail.slice(atIndex + 1));
 
   if (!isParsedDomain(parsedDomain)) {

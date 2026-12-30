@@ -14,7 +14,7 @@ import {
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { type Response } from 'express';
-import Stripe from 'stripe';
+import type Stripe from 'stripe';
 import { ApiPath } from 'twenty-shared/types';
 
 import { BillingWebhookCustomerService } from 'src/engine/core-modules/billing-webhook/services/billing-webhook-customer.service';
@@ -31,6 +31,7 @@ import {
 import { BillingWebhookEvent } from 'src/engine/core-modules/billing/enums/billing-webhook-events.enum';
 import { BillingRestApiExceptionFilter } from 'src/engine/core-modules/billing/filters/billing-api-exception.filter';
 import { BillingSubscriptionService } from 'src/engine/core-modules/billing/services/billing-subscription.service';
+import { isStripeError } from 'src/engine/core-modules/billing/utils/stripe-runtime.util';
 import { StripeWebhookService } from 'src/engine/core-modules/billing/stripe/services/stripe-webhook.service';
 import { NoPermissionGuard } from 'src/engine/guards/no-permission.guard';
 import { PublicEndpointGuard } from 'src/engine/guards/public-endpoint.guard';
@@ -75,10 +76,7 @@ export class BillingWebhookController {
 
       res.status(200).send(result).end();
     } catch (error) {
-      if (
-        error instanceof BillingException ||
-        error instanceof Stripe.errors.StripeError
-      ) {
+      if (error instanceof BillingException || isStripeError(error)) {
         throw error;
       }
       const errorMessage =

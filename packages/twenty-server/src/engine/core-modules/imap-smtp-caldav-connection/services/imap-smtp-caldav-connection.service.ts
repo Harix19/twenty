@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
-import { ImapFlow } from 'imapflow';
 import { createTransport } from 'nodemailer';
 import { isNonEmptyString } from '@sniptt/guards';
 import { ACCOUNT_TYPES } from 'twenty-shared/constants';
@@ -43,6 +42,8 @@ export class ImapSmtpCaldavService {
     const validatedHost = await this.secureHttpClientService.getValidatedHost(
       params.host,
     );
+    const { ImapFlow } = require('imapflow') as typeof import('imapflow');
+
     const client = new ImapFlow({
       host: validatedHost,
       port: params.port,

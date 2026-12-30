@@ -1,14 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
-import {
-  type DAVCalendar,
-  type DAVClient,
-  type DAVResponse,
-  DAVNamespace,
-  DAVNamespaceShort,
-  getDAVAttribute,
-} from 'tsdav';
+import { type DAVCalendar, type DAVClient, type DAVResponse } from 'tsdav';
 import { isDefined } from 'twenty-shared/utils';
 
 import { CALDAV_UNVERSIONED_RESOURCE } from 'src/modules/calendar/calendar-event-import-manager/drivers/caldav/constants/caldav-unversioned-resource.constant';
@@ -43,6 +36,7 @@ export class CalDavFetchEventsService {
   private static readonly FUTURE_DAYS_WINDOW = 365;
 
   async listEventCalendars(client: DAVClient): Promise<DAVCalendar[]> {
+    const { DAVNamespaceShort } = require('tsdav') as typeof import('tsdav');
     const calendars = await client.fetchCalendars({
       props: {
         [`${DAVNamespaceShort.DAV}:resourcetype`]: {},
@@ -135,6 +129,8 @@ export class CalDavFetchEventsService {
     collectionUrl: string,
     objectUrls: string[],
   ): Promise<DAVResponse[]> {
+    const { DAVNamespace, DAVNamespaceShort, getDAVAttribute } =
+      require('tsdav') as typeof import('tsdav');
     const responses = await client.davRequest({
       url: collectionUrl,
       init: {
@@ -277,6 +273,7 @@ export class CalDavFetchEventsService {
     url: string,
     previousSyncToken: string | undefined,
   ): Promise<DAVResponse[]> {
+    const { DAVNamespaceShort } = require('tsdav') as typeof import('tsdav');
     const send = (token: string | undefined) =>
       client.syncCollection({
         url,
@@ -376,6 +373,7 @@ export class CalDavFetchEventsService {
     client: DAVClient,
     calendarUrl: string,
   ): Promise<Record<string, string>> {
+    const { DAVNamespaceShort } = require('tsdav') as typeof import('tsdav');
     const responses = await client.propfind({
       url: calendarUrl,
       props: {

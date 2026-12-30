@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { type GaxiosError } from 'gaxios';
-import { google } from 'googleapis';
+import { createGoogleCalendarClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { isDefined } from 'twenty-shared/utils';
 
 import { formatGoogleCalendarEvents } from 'src/modules/calendar/calendar-event-import-manager/drivers/google-calendar/utils/format-google-calendar-event.util';
@@ -25,7 +25,7 @@ export class GoogleCalendarImportEventsService {
       connectedAccount.id,
     );
 
-    const googleCalendarClient = google.calendar({
+    const googleCalendarClient = createGoogleCalendarClient({
       version: 'v3',
       auth: oAuth2Client,
     });

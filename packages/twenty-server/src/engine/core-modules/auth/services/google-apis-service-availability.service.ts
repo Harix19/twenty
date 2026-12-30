@@ -1,8 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { google } from 'googleapis';
+import { type OAuth2Client } from 'google-auth-library';
 
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
+import {
+  createGmailClient,
+  createGoogleCalendarClient,
+  createGoogleOAuth2Client,
+} from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 
 export type GoogleApisServiceAvailability = {
   isMessagingAvailable: boolean;
@@ -20,7 +25,7 @@ export class GoogleApisServiceAvailabilityService {
   async checkServicesAvailability(
     accessToken: string,
   ): Promise<GoogleApisServiceAvailability> {
-    const oAuth2Client = new google.auth.OAuth2({
+    const oAuth2Client = createGoogleOAuth2Client({
       clientId: this.twentyConfigService.get('AUTH_GOOGLE_CLIENT_ID'),
       clientSecret: this.twentyConfigService.get('AUTH_GOOGLE_CLIENT_SECRET'),
       transporterOptions: { fetchImplementation: fetch },
@@ -42,14 +47,14 @@ export class GoogleApisServiceAvailabilityService {
   }
 
   private async checkMessagingAvailability(
-    oAuth2Client: InstanceType<typeof google.auth.OAuth2>,
+    oAuth2Client: OAuth2Client,
   ): Promise<boolean> {
     if (!this.twentyConfigService.get('MESSAGING_PROVIDER_GMAIL_ENABLED')) {
       return false;
     }
 
     try {
-      const gmailClient = google.gmail({
+      const gmailClient = createGmailClient({
         version: 'v1',
         auth: oAuth2Client,
       });
@@ -73,14 +78,14 @@ export class GoogleApisServiceAvailabilityService {
   }
 
   private async checkCalendarAvailability(
-    oAuth2Client: InstanceType<typeof google.auth.OAuth2>,
+    oAuth2Client: OAuth2Client,
   ): Promise<boolean> {
     if (!this.twentyConfigService.get('CALENDAR_PROVIDER_GOOGLE_ENABLED')) {
       return false;
     }
 
     try {
-      const calendarClient = google.calendar({
+      const calendarClient = createGoogleCalendarClient({
         version: 'v3',
         auth: oAuth2Client,
       });

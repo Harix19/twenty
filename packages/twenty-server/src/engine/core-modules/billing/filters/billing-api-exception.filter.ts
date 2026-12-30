@@ -7,17 +7,21 @@ import {
 } from '@nestjs/common';
 
 import { type Response } from 'express';
-import Stripe from 'stripe';
+import type Stripe from 'stripe';
 
 import {
   BillingException,
   BillingExceptionCode,
 } from 'src/engine/core-modules/billing/billing.exception';
+import {
+  getStripeErrorCatchTargets,
+  isStripeError,
+} from 'src/engine/core-modules/billing/utils/stripe-runtime.util';
 import { HttpExceptionHandlerService } from 'src/engine/core-modules/exception-handler/http-exception-handler.service';
 import { getBillingExceptionStatusCode } from 'src/engine/core-modules/billing/utils/get-billing-exception-status-code.util';
 import { type CustomException } from 'src/utils/custom-exception';
 
-@Catch(BillingException, Stripe.errors.StripeError)
+@Catch(BillingException, ...getStripeErrorCatchTargets())
 export class BillingRestApiExceptionFilter implements ExceptionFilter {
   constructor(
     private readonly httpExceptionHandlerService: HttpExceptionHandlerService,
@@ -30,7 +34,7 @@ export class BillingRestApiExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
 
-    if (exception instanceof Stripe.errors.StripeError) {
+    if (isStripeError(exception)) {
       return this.httpExceptionHandlerService.handleError(
         {
           code: BillingExceptionCode.BILLING_STRIPE_ERROR,

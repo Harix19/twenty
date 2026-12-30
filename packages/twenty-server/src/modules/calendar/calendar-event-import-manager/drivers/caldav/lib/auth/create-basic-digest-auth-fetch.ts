@@ -1,5 +1,4 @@
 import DigestFetch from 'digest-fetch';
-import { getBasicAuthHeaders } from 'tsdav';
 import { isDefined } from 'twenty-shared/utils';
 
 export const createBasicDigestAuthFetch = (
@@ -7,6 +6,7 @@ export const createBasicDigestAuthFetch = (
   password: string,
   baseFetch: typeof globalThis.fetch = globalThis.fetch,
 ): typeof globalThis.fetch => {
+  const { getBasicAuthHeaders } = require('tsdav') as typeof import('tsdav');
   const digestClient = new DigestFetch(username, password);
 
   digestClient.getClient = async () => baseFetch;

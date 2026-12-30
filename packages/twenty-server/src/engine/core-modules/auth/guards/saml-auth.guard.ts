@@ -9,7 +9,6 @@ import {
   AuthException,
   AuthExceptionCode,
 } from 'src/engine/core-modules/auth/auth.exception';
-import { SamlAuthStrategy } from 'src/engine/core-modules/auth/strategies/saml.auth.strategy';
 import { WorkspaceDomainsService } from 'src/engine/core-modules/domain/workspace-domains/services/workspace-domains.service';
 import { GuardRedirectService } from 'src/engine/core-modules/guard-redirect/services/guard-redirect.service';
 import { SsoService } from 'src/engine/core-modules/sso/services/sso.service';
@@ -44,6 +43,9 @@ export class SamlAuthGuard extends AuthGuard('saml') {
           AuthExceptionCode.INVALID_DATA,
         );
       }
+      const { SamlAuthStrategy } =
+        await import('src/engine/core-modules/auth/strategies/saml.auth.strategy');
+
       new SamlAuthStrategy(this.ssoService);
 
       return (await super.canActivate(context)) as boolean;

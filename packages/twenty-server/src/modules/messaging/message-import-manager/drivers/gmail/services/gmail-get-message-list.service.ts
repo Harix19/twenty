@@ -1,11 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
-import { type gmail_v1 as gmailV1, google } from 'googleapis';
+import { type gmail_v1 as gmailV1 } from 'googleapis';
 import { isDefined } from 'twenty-shared/utils';
 
 import { MessageFolderImportPolicy } from 'twenty-shared/types';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
+import { createGmailClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { GoogleOAuth2ClientProvider } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/google-oauth2-client.provider';
 import { type ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { type MessageFolderEntity } from 'src/engine/metadata-modules/message-folder/entities/message-folder.entity';
@@ -45,7 +46,7 @@ export class GmailGetMessageListService {
     const oAuth2Client = await this.googleOAuth2ClientProvider.getClient(
       connectedAccount.id,
     );
-    const gmailClient = google.gmail({
+    const gmailClient = createGmailClient({
       version: 'v1',
       auth: oAuth2Client,
     });
@@ -173,7 +174,7 @@ export class GmailGetMessageListService {
     const oAuth2Client = await this.googleOAuth2ClientProvider.getClient(
       connectedAccount.id,
     );
-    const gmailClient = google.gmail({
+    const gmailClient = createGmailClient({
       version: 'v1',
       auth: oAuth2Client,
     });
@@ -210,7 +211,7 @@ export class GmailGetMessageListService {
     const oAuth2Client = await this.googleOAuth2ClientProvider.getClient(
       connectedAccount.id,
     );
-    const gmailClient = google.gmail({
+    const gmailClient = createGmailClient({
       version: 'v1',
       auth: oAuth2Client,
     });

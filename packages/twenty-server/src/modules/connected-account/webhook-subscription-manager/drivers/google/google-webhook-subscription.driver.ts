@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { type GaxiosError } from 'gaxios';
-import { type calendar_v3, type gmail_v1, google } from 'googleapis';
+import { type calendar_v3, type gmail_v1 } from 'googleapis';
 import { isDefined } from 'twenty-shared/utils';
 import { v4 } from 'uuid';
 
@@ -20,6 +20,10 @@ import {
   type WebhookSubscriptionDriver,
   type WebhookSubscriptionResult,
 } from 'src/modules/connected-account/webhook-subscription-manager/types/webhook-subscription-driver.type';
+import {
+  createGmailClient,
+  createGoogleCalendarClient,
+} from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { GoogleOAuth2ClientProvider } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/google-oauth2-client.provider';
 
 @Injectable()
@@ -192,7 +196,7 @@ export class GoogleWebhookSubscriptionDriver implements WebhookSubscriptionDrive
     const oAuth2Client =
       await this.googleOAuth2ClientProvider.getClient(connectedAccountId);
 
-    return google.gmail({ version: 'v1', auth: oAuth2Client });
+    return createGmailClient({ version: 'v1', auth: oAuth2Client });
   }
 
   private async getCalendarClient(
@@ -201,6 +205,6 @@ export class GoogleWebhookSubscriptionDriver implements WebhookSubscriptionDrive
     const oAuth2Client =
       await this.googleOAuth2ClientProvider.getClient(connectedAccountId);
 
-    return google.calendar({ version: 'v3', auth: oAuth2Client });
+    return createGoogleCalendarClient({ version: 'v3', auth: oAuth2Client });
   }
 }

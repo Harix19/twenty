@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { google } from 'googleapis';
+import { createGmailClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 
 import {
   DiscoveredMessageFolder,
@@ -37,7 +37,7 @@ export class GmailGetAllFoldersService implements MessageFolderDriver {
         connectedAccount.id,
       );
 
-      const gmailClient = google.gmail({
+      const gmailClient = createGmailClient({
         version: 'v1',
         auth: oAuth2Client,
       });

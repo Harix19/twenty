@@ -34,7 +34,6 @@ import { PasswordSignInThrottlerService } from 'src/engine/core-modules/auth/ser
 import { ResetPasswordService } from 'src/engine/core-modules/auth/services/reset-password.service';
 import { SignInUpService } from 'src/engine/core-modules/auth/services/sign-in-up.service';
 import { UpdateConnectedAccountOnReconnectService } from 'src/engine/core-modules/auth/services/update-connected-account-on-reconnect.service';
-import { SamlAuthStrategy } from 'src/engine/core-modules/auth/strategies/saml.auth.strategy';
 import { TransientTokenService } from 'src/engine/core-modules/auth/token/services/transient-token.service';
 import { TokenModule } from 'src/engine/core-modules/auth/token/token.module';
 import { BillingModule } from 'src/engine/core-modules/billing/billing.module';
@@ -152,7 +151,6 @@ import { AuthService } from './services/auth.service';
     SignInUpService,
     ConnectionProviderFlowRedirectService,
     AuthService,
-    SamlAuthStrategy,
     AuthResolver,
     GoogleAPIsService,
     GoogleApiScopesService,

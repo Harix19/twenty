@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 
 import { batchFetchImplementation } from '@jrmdayn/googleapis-batcher';
 import { isNonEmptyString } from '@sniptt/guards';
-import { type gmail_v1 as gmailV1, google } from 'googleapis';
+import { type gmail_v1 as gmailV1 } from 'googleapis';
 import { isDefined } from 'twenty-shared/utils';
 
 import { MessageFolderImportPolicy } from 'twenty-shared/types';
 import { type MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
+import { createGmailClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { GoogleOAuth2ClientProvider } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/google-oauth2-client.provider';
 import { type ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { MESSAGING_GMAIL_EXCLUDED_SYSTEM_LABELS } from 'src/modules/messaging/message-import-manager/drivers/gmail/constants/messaging-gmail-excluded-system-labels.constant';
@@ -43,7 +44,7 @@ export class GmailGetMessagesService {
       maxBatchSize: GMAIL_BATCH_REQUEST_MAX_SIZE,
     });
 
-    const batchedGmailClient = google.gmail({
+    const batchedGmailClient = createGmailClient({
       version: 'v1',
       auth: oAuth2Client,
       fetchImplementation: batchedFetchImplementation,

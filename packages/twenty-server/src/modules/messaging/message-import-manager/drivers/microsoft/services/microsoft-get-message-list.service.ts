@@ -3,7 +3,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   type BatchRequestData,
   type Client,
-  PageIterator,
   type PageCollection,
   type PageIteratorCallback,
 } from '@microsoft/microsoft-graph-client';
@@ -181,6 +180,8 @@ export class MicrosoftGetMessageListService {
       '@odata.deltaLink': firstPage?.['@odata.deltaLink'],
     };
 
+    const { PageIterator } =
+      require('@microsoft/microsoft-graph-client') as typeof import('@microsoft/microsoft-graph-client');
     const pageIterator = new PageIterator(
       microsoftClient,
       pageCollection,

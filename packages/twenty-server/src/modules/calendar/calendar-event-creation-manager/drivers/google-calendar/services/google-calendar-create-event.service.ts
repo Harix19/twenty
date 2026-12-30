@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyArray, isNonEmptyString } from '@sniptt/guards';
-import { type calendar_v3 as calendarV3, google } from 'googleapis';
+import { type calendar_v3 as calendarV3 } from 'googleapis';
 
 import { ExceptionHandlerService } from 'src/engine/core-modules/exception-handler/exception-handler.service';
 import { type ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
@@ -14,6 +14,7 @@ import {
 import { type CalendarEventCreationDriver } from 'src/modules/calendar/calendar-event-creation-manager/interfaces/calendar-event-creation-driver.interface';
 import { type CalendarEventToCreate } from 'src/modules/calendar/calendar-event-creation-manager/types/calendar-event-to-create.type';
 import { type FetchedCalendarEvent } from 'src/modules/calendar/common/types/fetched-calendar-event.type';
+import { createGoogleCalendarClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { GoogleOAuth2ClientProvider } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/google-oauth2-client.provider';
 
 const GOOGLE_CALENDAR_ID = 'primary';
@@ -33,7 +34,7 @@ export class GoogleCalendarCreateEventService implements CalendarEventCreationDr
       connectedAccount.id,
     );
 
-    const googleCalendarClient = google.calendar({
+    const googleCalendarClient = createGoogleCalendarClient({
       version: 'v3',
       auth: oAuth2Client,
     });

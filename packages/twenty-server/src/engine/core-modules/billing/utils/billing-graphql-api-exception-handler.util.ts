@@ -1,7 +1,6 @@
 /* @license Enterprise */
 
 import { msg } from '@lingui/core/macro';
-import Stripe from 'stripe';
 
 import {
   BillingException,
@@ -14,9 +13,10 @@ import {
   UserInputError,
 } from 'src/engine/core-modules/graphql/utils/graphql-errors.util';
 import { getBillingExceptionStatusCode } from 'src/engine/core-modules/billing/utils/get-billing-exception-status-code.util';
+import { isStripeError } from 'src/engine/core-modules/billing/utils/stripe-runtime.util';
 
 export const billingGraphqlApiExceptionHandler = (error: Error) => {
-  if (error instanceof Stripe.errors.StripeError) {
+  if (isStripeError(error)) {
     throw new InternalServerError(error.message, {
       subCode: BillingExceptionCode.BILLING_STRIPE_ERROR,
       userFriendlyMessage: msg`A payment processing error occurred.`,

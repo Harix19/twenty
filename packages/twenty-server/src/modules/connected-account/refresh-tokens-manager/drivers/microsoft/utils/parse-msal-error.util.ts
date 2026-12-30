@@ -1,5 +1,3 @@
-import { AuthError, InteractionRequiredAuthError } from '@azure/msal-node';
-
 import {
   ConnectedAccountRefreshAccessTokenException,
   ConnectedAccountRefreshAccessTokenExceptionCode,
@@ -9,6 +7,9 @@ import { MICROSOFT_PERMANENT_AUTH_ERROR_CODES } from 'src/modules/connected-acco
 export const parseMsalError = (
   error: unknown,
 ): ConnectedAccountRefreshAccessTokenException => {
+  const { AuthError, InteractionRequiredAuthError } =
+    require('@azure/msal-node') as typeof import('@azure/msal-node');
+
   if (error instanceof InteractionRequiredAuthError) {
     return new ConnectedAccountRefreshAccessTokenException(
       `Microsoft token refresh requires re-authentication: ${error.errorCode}`,

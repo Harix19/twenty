@@ -1,13 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
-import { type gmail_v1, google, type people_v1 } from 'googleapis';
+import { type gmail_v1, type people_v1 } from 'googleapis';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { isDefined } from 'twenty-shared/utils';
 
 import { type MessageOutboundDriver } from 'src/modules/messaging/message-outbound-manager/interfaces/message-outbound-driver.interface';
 
 import { GoogleOAuth2ClientProvider } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/google-oauth2-client.provider';
+import {
+  createGmailClient,
+  createGooglePeopleClient,
+} from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { type ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { getPropertyFromHeaders } from 'src/modules/messaging/message-import-manager/drivers/gmail/utils/get-property-from-headers.util';
 import { type SendMessageInput } from 'src/modules/messaging/message-outbound-manager/types/send-message-input.type';
@@ -128,7 +132,10 @@ export class GmailMessageOutboundService implements MessageOutboundDriver {
       connectedAccount.id,
     );
 
-    const gmailClient = google.gmail({ version: 'v1', auth: oAuth2Client });
+    const gmailClient = createGmailClient({
+      version: 'v1',
+      auth: oAuth2Client,
+    });
 
     const draftId = await this.findDraftIdByMessageId(gmailClient, messageId);
 
@@ -183,12 +190,12 @@ export class GmailMessageOutboundService implements MessageOutboundDriver {
       connectedAccount.id,
     );
 
-    const gmailClient = google.gmail({
+    const gmailClient = createGmailClient({
       version: 'v1',
       auth: oAuth2Client,
     });
 
-    const peopleClient = google.people({
+    const peopleClient = createGooglePeopleClient({
       version: 'v1',
       auth: oAuth2Client,
     });

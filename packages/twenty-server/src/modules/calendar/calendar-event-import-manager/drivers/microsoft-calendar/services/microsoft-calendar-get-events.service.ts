@@ -4,7 +4,6 @@ import {
   type Client,
   type GraphError,
   type PageCollection,
-  PageIterator,
 } from '@microsoft/microsoft-graph-client';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -176,6 +175,8 @@ export class MicrosoftCalendarGetEventsService {
     const events: MicrosoftCalendarEventListItem[] = [];
 
     try {
+      const { PageIterator } =
+        require('@microsoft/microsoft-graph-client') as typeof import('@microsoft/microsoft-graph-client');
       const pageIterator = new PageIterator(
         microsoftClient,
         await firstPage,

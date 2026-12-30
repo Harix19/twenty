@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { google } from 'googleapis';
+import { createGoogleCalendarClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 
 import { isGoogleCalendarResourceAttendee } from 'src/modules/calendar/calendar-event-import-manager/drivers/google-calendar/utils/is-google-calendar-resource-attendee.util';
 import { GoogleOAuth2ClientProvider } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/google-oauth2-client.provider';
@@ -23,7 +23,7 @@ export class GoogleCalendarAttendeesService {
     const oAuth2Client =
       await this.googleOAuth2ClientProvider.getClient(connectedAccountId);
 
-    const googleCalendarClient = google.calendar({
+    const googleCalendarClient = createGoogleCalendarClient({
       version: 'v3',
       auth: oAuth2Client,
     });

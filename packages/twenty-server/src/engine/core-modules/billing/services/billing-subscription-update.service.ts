@@ -12,7 +12,7 @@ import {
 } from 'twenty-shared/utils';
 import { In, type Repository } from 'typeorm';
 
-import Stripe from 'stripe';
+import type Stripe from 'stripe';
 
 import {
   BillingException,
@@ -32,6 +32,7 @@ import { BillingPriceService } from 'src/engine/core-modules/billing/services/bi
 import { BillingProductService } from 'src/engine/core-modules/billing/services/billing-product.service';
 import { BillingSeatService } from 'src/engine/core-modules/billing/services/billing-seat.service';
 import { BillingSubscriptionService } from 'src/engine/core-modules/billing/services/billing-subscription.service';
+import { isStripeCardError } from 'src/engine/core-modules/billing/utils/stripe-runtime.util';
 import { StripeInvoiceService } from 'src/engine/core-modules/billing/stripe/services/stripe-invoice.service';
 import { StripeSubscriptionScheduleService } from 'src/engine/core-modules/billing/stripe/services/stripe-subscription-schedule.service';
 import { StripeSubscriptionService } from 'src/engine/core-modules/billing/stripe/services/stripe-subscription.service';
@@ -347,7 +348,7 @@ export class BillingSubscriptionUpdateService {
         const chargedPriceUniversalIdentifiers = await applyApplicationsUpdate(
           additionalConnectedAccount,
         ).catch((error) => {
-          if (error instanceof Stripe.errors.StripeCardError) {
+          if (isStripeCardError(error)) {
             this.logger.warn(
               `Application charge declined for workspace ${workspaceId}: ${error.message}`,
             );

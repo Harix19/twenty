@@ -8,7 +8,6 @@ import {
   AuthException,
   AuthExceptionCode,
 } from 'src/engine/core-modules/auth/auth.exception';
-import { OidcAuthStrategy } from 'src/engine/core-modules/auth/strategies/oidc.auth.strategy';
 import { WorkspaceDomainsService } from 'src/engine/core-modules/domain/workspace-domains/services/workspace-domains.service';
 import { GuardRedirectService } from 'src/engine/core-modules/guard-redirect/services/guard-redirect.service';
 import { SsoService } from 'src/engine/core-modules/sso/services/sso.service';
@@ -80,6 +79,9 @@ export class OidcAuthGuard extends AuthGuard('openidconnect') {
       const issuer = await this.ssoService.discoverOidcIssuer(
         identityProvider.issuer,
       );
+
+      const { OidcAuthStrategy } =
+        await import('src/engine/core-modules/auth/strategies/oidc.auth.strategy');
 
       new OidcAuthStrategy(
         this.ssoService.getOidcClient(identityProvider, issuer),

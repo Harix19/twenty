@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
-import tsdav, { type DAVAccount, DAVClient } from 'tsdav';
+import type { default as tsdavDefault, DAVAccount, DAVClient } from 'tsdav';
 import { isDefined } from 'twenty-shared/utils';
 
 import { SecureHttpClientService } from 'src/engine/core-modules/secure-http-client/secure-http-client.service';
@@ -26,6 +26,8 @@ export class CalDavClientService {
       input.password,
       ssrfSafeFetch,
     );
+
+    const { DAVClient } = require('tsdav') as typeof import('tsdav');
 
     const client = new DAVClient({
       serverUrl: input.serverUrl,
@@ -75,6 +77,11 @@ export class CalDavClientService {
       credentials: client.credentials,
       accountType: 'caldav',
     };
+
+    const tsdavModule = require('tsdav') as
+      | typeof tsdavDefault
+      | { default: typeof tsdavDefault };
+    const tsdav = 'default' in tsdavModule ? tsdavModule.default : tsdavModule;
 
     const rootUrl = await tsdav.serviceDiscovery({ account, fetch });
     const principalUrl = await tsdav.fetchPrincipalUrl({

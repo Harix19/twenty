@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { ConfidentialClientApplication } from '@azure/msal-node';
+import { type ConfidentialClientApplication } from '@azure/msal-node';
 
 import { type PlaintextString } from 'src/engine/core-modules/secret-encryption/branded-strings/plaintext-string.type';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
@@ -18,6 +18,9 @@ export class MicrosoftApiRefreshAccessTokenService {
   async refreshTokens(
     refreshToken: PlaintextString,
   ): Promise<ConnectedAccountPlaintextTokens> {
+    const { ConfidentialClientApplication } =
+      require('@azure/msal-node') as typeof import('@azure/msal-node');
+
     const msalClient = new ConfidentialClientApplication({
       auth: {
         clientId: this.config.get('AUTH_MICROSOFT_CLIENT_ID'),

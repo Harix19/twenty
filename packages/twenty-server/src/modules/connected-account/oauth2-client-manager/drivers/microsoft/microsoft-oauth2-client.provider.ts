@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { Client } from '@microsoft/microsoft-graph-client';
+import { type Client } from '@microsoft/microsoft-graph-client';
 import { ConnectedAccountProvider } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
@@ -65,6 +65,9 @@ export class MicrosoftOAuth2ClientProvider {
     const authProvider = new MicrosoftOAuth2ClientAuthProvider(
       plaintextAccessToken,
     );
+
+    const { Client } =
+      require('@microsoft/microsoft-graph-client') as typeof import('@microsoft/microsoft-graph-client');
 
     return Client.initWithMiddleware({
       defaultVersion: 'v1.0',

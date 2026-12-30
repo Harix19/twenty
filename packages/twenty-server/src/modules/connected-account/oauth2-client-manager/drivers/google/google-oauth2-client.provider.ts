@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { google, type Auth } from 'googleapis';
+import { type Auth } from 'googleapis';
 import { ConnectedAccountProvider } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
@@ -13,6 +13,7 @@ import {
   ConnectedAccountRefreshAccessTokenExceptionCode,
 } from 'src/engine/metadata-modules/connected-account/exceptions/connected-account-refresh-tokens.exception';
 import { ConnectedAccountTokenEncryptionService } from 'src/engine/metadata-modules/connected-account/services/connected-account-token-encryption.service';
+import { createGoogleOAuth2Client } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { ConnectedAccountRefreshTokensService } from 'src/modules/connected-account/refresh-tokens-manager/services/connected-account-refresh-tokens.service';
 
 @Injectable()
@@ -72,7 +73,7 @@ export class GoogleOAuth2ClientProvider {
     );
 
     try {
-      const oAuth2Client = new google.auth.OAuth2({
+      const oAuth2Client = createGoogleOAuth2Client({
         clientId,
         clientSecret,
         transporterOptions: { fetchImplementation: fetch },

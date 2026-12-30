@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { google } from 'googleapis';
+import { createGoogleOAuth2Client } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { isDefined } from 'twenty-shared/utils';
 
 import { type PlaintextString } from 'src/engine/core-modules/secret-encryption/branded-strings/plaintext-string.type';
@@ -19,7 +19,7 @@ export class GoogleApiRefreshAccessTokenService {
   async refreshTokens(
     refreshToken: PlaintextString,
   ): Promise<ConnectedAccountPlaintextTokens> {
-    const oAuth2Client = new google.auth.OAuth2({
+    const oAuth2Client = createGoogleOAuth2Client({
       clientId: this.twentyConfigService.get('AUTH_GOOGLE_CLIENT_ID'),
       clientSecret: this.twentyConfigService.get('AUTH_GOOGLE_CLIENT_SECRET'),
       transporterOptions: { fetchImplementation: fetch },

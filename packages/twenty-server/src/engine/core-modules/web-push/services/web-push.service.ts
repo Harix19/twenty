@@ -4,7 +4,6 @@ import { isNonEmptyString } from '@sniptt/guards';
 import groupBy from 'lodash.groupby';
 import { isDefined } from 'twenty-shared/utils';
 import { In, IsNull, MoreThan, Not } from 'typeorm';
-import { generateRequestDetails } from 'web-push';
 
 import { SecureHttpClientService } from 'src/engine/core-modules/secure-http-client/secure-http-client.service';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
@@ -162,6 +161,8 @@ export class WebPushService {
       }
 
       try {
+        const { generateRequestDetails } =
+          require('web-push') as typeof import('web-push');
         const { endpoint, headers, body } = generateRequestDetails(
           {
             endpoint: webPushSubscription.endpoint,

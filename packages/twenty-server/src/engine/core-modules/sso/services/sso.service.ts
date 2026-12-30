@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
-import { custom, Issuer } from 'openid-client';
+import { type Issuer } from 'openid-client';
 import { isDefined } from 'twenty-shared/utils';
 import { QueryFailedError, Repository } from 'typeorm';
 
@@ -54,8 +54,15 @@ export class SsoService {
     private readonly secureHttpClientService: SecureHttpClientService,
     @InjectCacheStorage(CacheStorageNamespace.EngineAuthSession)
     private readonly cacheStorage: CacheStorageService,
-  ) {
-    Issuer[custom.http_options] = this.oidcHttpOptions;
+  ) {}
+
+  private loadOidcIssuer(): typeof Issuer {
+    const { custom, Issuer: OidcIssuer } =
+      require('openid-client') as typeof import('openid-client');
+
+    OidcIssuer[custom.http_options] = this.oidcHttpOptions;
+
+    return OidcIssuer;
   }
 
   private async isSsoEnabled(workspaceId: string) {
@@ -74,7 +81,9 @@ export class SsoService {
 
   async discoverOidcIssuer(issuerUrl: string) {
     try {
-      return await Issuer.discover(issuerUrl);
+      const OidcIssuer = this.loadOidcIssuer();
+
+      return await OidcIssuer.discover(issuerUrl);
     } catch (error) {
       // Surfaced so a blocked private-network issuer is diagnosable at setup; at login it only shows as a redirect.
       const reason = error instanceof Error ? error.message : String(error);
@@ -264,6 +273,9 @@ export class SsoService {
         SsoExceptionCode.INVALID_IDP_TYPE,
       );
     }
+
+    const { custom } =
+      require('openid-client') as typeof import('openid-client');
 
     issuer[custom.http_options] = this.oidcHttpOptions;
 

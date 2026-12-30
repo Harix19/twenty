@@ -1,4 +1,4 @@
-import * as ical from 'node-ical';
+import type * as ical from 'node-ical';
 import { icalDataExtractPropertyValue } from 'src/modules/calendar/calendar-event-import-manager/drivers/caldav/lib/utils/icalDataExtractPropertyValue';
 import { extractAttendeesFromEvent } from 'src/modules/calendar/calendar-event-import-manager/drivers/caldav/utils/extract-attendees-from-event.util';
 import { extractOrganizerFromEvent } from 'src/modules/calendar/calendar-event-import-manager/drivers/caldav/utils/extract-organizer-from-event.util';
@@ -10,9 +10,10 @@ export const parseICalEvents = (
   objectUrl: string,
 ): FetchedCalendarEvent[] => {
   try {
+    const nodeIcal = require('node-ical') as typeof ical;
     const normalizedRawData = rawData.replace(/\r\n|\r|\n/g, '\r\n');
 
-    const events = Object.values(ical.parseICS(normalizedRawData))
+    const events = Object.values(nodeIcal.parseICS(normalizedRawData))
       .filter(
         (calendarComponent): calendarComponent is ical.VEvent =>
           calendarComponent.type === 'VEVENT',

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { google } from 'googleapis';
+import { createGmailClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { type Readable } from 'stream';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -25,7 +25,10 @@ export class GmailFetchMessageAttachmentService implements MessageAttachmentDriv
     const oAuth2Client =
       await this.googleOAuth2ClientProvider.getClient(connectedAccountId);
 
-    const gmailClient = google.gmail({ version: 'v1', auth: oAuth2Client });
+    const gmailClient = createGmailClient({
+      version: 'v1',
+      auth: oAuth2Client,
+    });
 
     const message = await gmailClient.users.messages
       .get({

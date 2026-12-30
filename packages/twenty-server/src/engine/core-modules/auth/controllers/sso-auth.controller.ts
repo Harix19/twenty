@@ -12,7 +12,6 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
-import { generateServiceProviderMetadata } from '@node-saml/node-saml';
 import { isNonEmptyString } from '@sniptt/guards';
 import { Request, Response } from 'express';
 import {
@@ -33,8 +32,8 @@ import { EnterpriseFeaturesEnabledGuard } from 'src/engine/core-modules/auth/gua
 import { OidcAuthGuard } from 'src/engine/core-modules/auth/guards/oidc-auth.guard';
 import { SamlAuthGuard } from 'src/engine/core-modules/auth/guards/saml-auth.guard';
 import { AuthService } from 'src/engine/core-modules/auth/services/auth.service';
-import { OidcRequest } from 'src/engine/core-modules/auth/strategies/oidc.auth.strategy';
-import { SamlRequest } from 'src/engine/core-modules/auth/strategies/saml.auth.strategy';
+import { type OidcRequest } from 'src/engine/core-modules/auth/strategies/oidc.auth.strategy';
+import { type SamlRequest } from 'src/engine/core-modules/auth/strategies/saml.auth.strategy';
 import { LoginTokenService } from 'src/engine/core-modules/auth/token/services/login-token.service';
 import { WorkspaceDomainsService } from 'src/engine/core-modules/domain/workspace-domains/services/workspace-domains.service';
 import { GuardRedirectService } from 'src/engine/core-modules/guard-redirect/services/guard-redirect.service';
@@ -73,6 +72,9 @@ export class SsoAuthController {
   async generateMetadata(
     @Req() req: Pick<Request, 'params'>,
   ): Promise<string | void> {
+    const { generateServiceProviderMetadata } =
+      require('@node-saml/node-saml') as typeof import('@node-saml/node-saml');
+
     return generateServiceProviderMetadata({
       wantAssertionsSigned: true,
       issuer: this.ssoService.buildIssuerURL({

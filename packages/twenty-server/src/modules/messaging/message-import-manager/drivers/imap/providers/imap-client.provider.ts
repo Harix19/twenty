@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { ImapFlow } from 'imapflow';
+import { type ImapFlow } from 'imapflow';
 import { ConnectedAccountProvider } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
@@ -94,6 +94,8 @@ export class ImapClientProvider {
 
     const validatedImapHost =
       await this.secureHttpClientService.getValidatedHost(imapParams.host);
+
+    const { ImapFlow } = require('imapflow') as typeof import('imapflow');
 
     const client = new ImapFlow({
       host: validatedImapHost,

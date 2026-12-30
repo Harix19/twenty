@@ -1,10 +1,10 @@
-import psl from 'psl';
 import { getDomainFromEmail } from 'twenty-shared/utils';
 
 import { isParsedDomain } from 'src/modules/contact-creation-manager/types/is-psl-parsed-domain.type';
 
 export const getDomainNameFromHandle = (handle: string): string => {
   const wholeDomain = getDomainFromEmail(handle) ?? '';
+  const psl = require('psl') as typeof import('psl');
 
   const result = psl.parse(wholeDomain);
 

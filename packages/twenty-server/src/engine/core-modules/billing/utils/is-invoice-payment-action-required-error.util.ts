@@ -1,6 +1,6 @@
 /* @license Enterprise */
 
-import Stripe from 'stripe';
+import { isStripeError } from 'src/engine/core-modules/billing/utils/stripe-runtime.util';
 
 const PAYMENT_ACTION_REQUIRED_ERROR_CODES = [
   'invoice_payment_intent_requires_action',
@@ -8,5 +8,5 @@ const PAYMENT_ACTION_REQUIRED_ERROR_CODES = [
 ];
 
 export const isInvoicePaymentActionRequiredError = (error: unknown): boolean =>
-  error instanceof Stripe.errors.StripeError &&
+  isStripeError(error) &&
   PAYMENT_ACTION_REQUIRED_ERROR_CODES.includes(error.code ?? '');

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { google } from 'googleapis';
+import { createGmailClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 import { isDefined } from 'twenty-shared/utils';
 
 import { GoogleOAuth2ClientProvider } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/google-oauth2-client.provider';
@@ -23,7 +23,10 @@ export class GmailRecentMessagesService {
     const oAuth2Client =
       await this.googleOAuth2ClientProvider.getClient(connectedAccountId);
 
-    const gmailClient = google.gmail({ version: 'v1', auth: oAuth2Client });
+    const gmailClient = createGmailClient({
+      version: 'v1',
+      auth: oAuth2Client,
+    });
 
     const messageList = await gmailClient.users.messages.list({
       userId: 'me',

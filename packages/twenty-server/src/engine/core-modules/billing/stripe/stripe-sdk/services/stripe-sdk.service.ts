@@ -2,11 +2,15 @@
 
 import { Injectable } from '@nestjs/common';
 
-import Stripe from 'stripe';
+import type Stripe from 'stripe';
+
+import { loadStripeModule } from 'src/engine/core-modules/billing/utils/stripe-runtime.util';
 
 @Injectable()
 export class StripeSDKService {
-  getStripe(stripeApiKey: string) {
-    return new Stripe(stripeApiKey, {});
+  getStripe(stripeApiKey: string): Stripe {
+    const StripeConstructor = loadStripeModule();
+
+    return new StripeConstructor(stripeApiKey, {});
   }
 }

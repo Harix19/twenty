@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { google } from 'googleapis';
+import { createGmailClient } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/utils/google-apis-client.util';
 
 import { GmailEmailAliasErrorHandlerService } from 'src/modules/connected-account/email-alias-manager/drivers/google/services/google-email-alias-error-handler.service';
 import { GoogleOAuth2ClientProvider } from 'src/modules/connected-account/oauth2-client-manager/drivers/google/google-oauth2-client.provider';
@@ -18,7 +18,7 @@ export class GoogleEmailAliasManagerService {
       connectedAccount.id,
     );
 
-    const gmailClient = google.gmail({
+    const gmailClient = createGmailClient({
       version: 'v1',
       auth: oAuth2Client,
     });
