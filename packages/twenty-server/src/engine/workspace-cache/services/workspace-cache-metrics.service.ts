@@ -6,6 +6,7 @@ import { isDefined } from 'twenty-shared/utils';
 
 import { MetricsService } from 'src/engine/core-modules/metrics/metrics.service';
 import { MetricsKeys } from 'src/engine/core-modules/metrics/types/metrics-keys.type';
+import { isMeterDriverEnabled } from 'src/engine/core-modules/metrics/utils/is-meter-driver-enabled.util';
 import {
   type WorkspaceCacheDataMap,
   type WorkspaceCacheKeyName,
@@ -92,6 +93,11 @@ export class WorkspaceCacheMetricsService {
 
   start(localCache: LocalCache): void {
     this.localCache = localCache;
+
+    if (!isMeterDriverEnabled()) {
+      return;
+    }
+
     this.registerGauges();
     this.scheduleSizeSampler();
   }

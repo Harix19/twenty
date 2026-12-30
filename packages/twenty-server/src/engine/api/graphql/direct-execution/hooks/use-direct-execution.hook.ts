@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/node';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { type Request } from 'express';
 import { DocumentNode, parse } from 'graphql';
 import { type Plugin } from 'graphql-yoga';
@@ -119,15 +119,17 @@ export function useDirectExecution(
         return;
       }
 
-      if (Sentry.isInitialized()) {
+      const sentry = getSentryIfEnabled();
+
+      if (sentry?.isInitialized()) {
         const transactionName =
           operationName || operationDefinition.name?.value || '';
 
-        Sentry.setTags({
+        sentry.setTags({
           operationName: transactionName,
           operation: operationDefinition.operation,
         });
-        Sentry.getCurrentScope().setTransactionName(transactionName);
+        sentry.getCurrentScope().setTransactionName(transactionName);
       }
 
       const result = await config.directExecutionService.execute(

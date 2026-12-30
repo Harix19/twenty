@@ -20,7 +20,7 @@ import {
   SKILLS_GET_METHOD,
   SKILLS_LIST_METHOD,
 } from '@modelcontextprotocol/server/ext/skills';
-import * as Sentry from '@sentry/node';
+import { startSentrySpan } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import {
   EXECUTE_TOOL_TOOL_NAME,
   GENERIC_RECORD_TOOL_OPERATION_BY_NAME,
@@ -586,7 +586,7 @@ export class McpProtocolService {
   }
 
   private async resolveMcpToolSet(context: McpCoreQueryContext) {
-    const { toolSet, toolContext } = await Sentry.startSpan(
+    const { toolSet, toolContext } = await startSentrySpan(
       { name: 'mcp build tool set', op: 'mcp.tools', onlyIfParent: true },
       () =>
         this.buildMcpToolSet(context.workspace, {
@@ -686,7 +686,7 @@ export class McpProtocolService {
     toolContext: ToolContext;
     categories?: ToolCategory[];
   }): Promise<McpToolSet> {
-    return Sentry.startSpan(
+    return startSentrySpan(
       { name: 'mcp list registry tools', op: 'mcp.tools', onlyIfParent: true },
       async () =>
         this.annotateRegistryTools({

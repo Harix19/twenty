@@ -5,6 +5,7 @@ import { performance, type EventLoopUtilization } from 'perf_hooks';
 
 import { POD_NAME } from 'src/engine/core-modules/metrics/constants/pod-name.constant';
 import { MetricsService } from 'src/engine/core-modules/metrics/metrics.service';
+import { isMeterDriverEnabled } from 'src/engine/core-modules/metrics/utils/is-meter-driver-enabled.util';
 
 const SAMPLE_INTERVAL_MS = 1_000;
 const MILLISECONDS_PER_SECOND = 1_000;
@@ -33,6 +34,10 @@ export class EventLoopMetricsService implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit(): void {
+    if (!isMeterDriverEnabled()) {
+      return;
+    }
+
     this.lastSampleAt = performance.now();
 
     this.sampler = setInterval(() => {

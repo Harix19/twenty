@@ -7,7 +7,6 @@ import {
 import { DiscoveryService, Reflector } from '@nestjs/core';
 import { InjectDataSource } from '@nestjs/typeorm';
 
-import * as Sentry from '@sentry/node';
 import crypto from 'crypto';
 
 import { DataSource } from 'typeorm';
@@ -34,6 +33,7 @@ import {
   WorkspaceCacheException,
   WorkspaceCacheExceptionCode,
 } from 'src/engine/workspace-cache/exceptions/workspace-cache.exception';
+import { startSentrySpan } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { WorkspaceCacheMetricsService } from 'src/engine/workspace-cache/services/workspace-cache-metrics.service';
 import { WorkspaceCacheRowsBatchLoader } from 'src/engine/workspace-cache/services/workspace-cache-rows-batch-loader';
 import {
@@ -457,7 +457,7 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
     workspaceId: string,
     cacheKeyNames: (WorkspaceCacheKeyName | RemovedWorkspaceCacheKeyName)[],
   ): Promise<void> {
-    return Sentry.startSpan(
+    return startSentrySpan(
       {
         name: 'invalidate and recompute workspace metadata cache',
         op: 'cache.invalidate',
@@ -810,7 +810,7 @@ export class WorkspaceCacheService implements OnModuleInit, OnModuleDestroy {
       const computeStartedAt = performance.now();
 
       try {
-        const data = await Sentry.startSpan(
+        const data = await startSentrySpan(
           {
             name: 'compute workspace metadata cache entry from provider',
             op: 'cache.recompute',

@@ -8,7 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 
-import * as Sentry from '@sentry/node';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { type Request, type Response } from 'express';
 import { ApiPath } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
@@ -78,10 +78,12 @@ export class McpCoreController {
     request.mcpMethod = mcpMethod;
     request.mcpToolName = mcpToolName;
 
-    Sentry.getActiveSpan()?.setAttributes({
-      ...(isDefined(mcpMethod) && { 'mcp.method': mcpMethod }),
-      ...(isDefined(mcpToolName) && { 'mcp.tool_name': mcpToolName }),
-    });
+    getSentryIfEnabled()
+      ?.getActiveSpan()
+      ?.setAttributes({
+        ...(isDefined(mcpMethod) && { 'mcp.method': mcpMethod }),
+        ...(isDefined(mcpToolName) && { 'mcp.tool_name': mcpToolName }),
+      });
 
     // The guard authenticates after WorkspaceAuthContextMiddleware has run, so the context is built here
     const queryContext: McpCoreQueryContext = {

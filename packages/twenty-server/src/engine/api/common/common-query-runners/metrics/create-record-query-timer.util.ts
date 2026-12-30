@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/node';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { isObject } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -89,8 +89,10 @@ const runWithRecordQuerySpan = async <TResult>({
   let execution: Promise<TResult> | undefined;
 
   try {
-    if (Sentry.getActiveSpan()?.isRecording()) {
-      return await Sentry.startSpan(
+    const sentry = getSentryIfEnabled();
+
+    if (sentry?.getActiveSpan()?.isRecording()) {
+      return await sentry.startSpan(
         {
           op: 'record.query',
           name: `${attributes.actionType} ${attributes.phase}`,

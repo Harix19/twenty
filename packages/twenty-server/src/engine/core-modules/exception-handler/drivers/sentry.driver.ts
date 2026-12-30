@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node';
 import { isObject } from '@sniptt/guards';
 import { AISDKError } from 'ai';
 import {
@@ -9,6 +8,7 @@ import {
 
 import { type ExceptionHandlerOptions } from 'src/engine/core-modules/exception-handler/interfaces/exception-handler-options.interface';
 
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { PostgresException } from 'src/engine/workspace-query-executor/exceptions/postgres-exception';
 import { type ExceptionHandlerDriverInterface } from 'src/engine/core-modules/exception-handler/interfaces';
 import { getAiSdkErrorFingerprint } from 'src/engine/core-modules/exception-handler/utils/get-ai-sdk-error-fingerprint.util';
@@ -22,8 +22,13 @@ export class ExceptionHandlerSentryDriver implements ExceptionHandlerDriverInter
     options?: ExceptionHandlerOptions,
   ) {
     const eventIds: string[] = [];
+    const sentry = getSentryIfEnabled();
 
-    Sentry.withScope((scope) => {
+    if (!sentry) {
+      return eventIds;
+    }
+
+    sentry.withScope((scope) => {
       if (options?.operation) {
         scope.setExtra('operation', options.operation.name);
         scope.setExtra('operationType', options.operation.type);
@@ -110,7 +115,7 @@ export class ExceptionHandlerSentryDriver implements ExceptionHandlerDriverInter
           scope.setFingerprint(getAiSdkErrorFingerprint(exception));
         }
 
-        const eventId = Sentry.captureException(exception, {
+        const eventId = sentry.captureException(exception, {
           contexts: {
             GraphQL: {
               operationName: options?.operation?.name,

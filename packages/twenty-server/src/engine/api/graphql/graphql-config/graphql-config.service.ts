@@ -6,7 +6,6 @@ import {
   type YogaDriverConfig,
   type YogaDriverServerContext,
 } from '@graphql-yoga/nestjs';
-import * as Sentry from '@sentry/node';
 import GraphQLJSON from 'graphql-type-json';
 import { ApiPath } from 'twenty-shared/types';
 
@@ -24,6 +23,7 @@ import { useGraphQLErrorHandlerHook } from 'src/engine/core-modules/graphql/hook
 import { useValidateGraphqlQueryComplexity } from 'src/engine/core-modules/graphql/hooks/use-validate-graphql-query-complexity.hook';
 import { I18nService } from 'src/engine/core-modules/i18n/i18n.service';
 import { MetricsService } from 'src/engine/core-modules/metrics/metrics.service';
+import { isSentryInitialized } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { type FlatWorkspace } from 'src/engine/core-modules/workspace/types/flat-workspace.type';
 import { DataloaderService } from 'src/engine/dataloaders/dataloader.service';
@@ -77,7 +77,7 @@ export class GraphQLConfigService implements GqlOptionsFactory<
       }),
     ];
 
-    if (Sentry.isInitialized()) {
+    if (isSentryInitialized()) {
       plugins.push(useSentryTracing());
     }
 

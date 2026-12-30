@@ -1,5 +1,6 @@
-import * as Sentry from '@sentry/node';
 import { isDefined } from 'twenty-shared/utils';
+
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 
 export type RequestTraceContext = {
   traceId: string;
@@ -13,7 +14,7 @@ const INVALID_SPAN_ID = '0'.repeat(16);
 export const computeRequestTraceContext = ():
   | RequestTraceContext
   | undefined => {
-  const span = Sentry.getActiveSpan();
+  const span = getSentryIfEnabled()?.getActiveSpan();
 
   if (!isDefined(span)) {
     return undefined;

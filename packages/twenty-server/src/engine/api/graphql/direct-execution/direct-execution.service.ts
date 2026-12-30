@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { type MessageDescriptor } from '@lingui/core';
 import { type Histogram } from '@opentelemetry/api';
-import * as Sentry from '@sentry/node';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { type Request } from 'express';
 import {
   GraphQLError,
@@ -375,21 +375,23 @@ export class DirectExecutionService {
 
     const query = document.loc?.source.body;
 
-    Sentry.getActiveSpan()?.setAttributes({
-      'graphql.direct_execution.estimated_result_field_count':
-        queryCost.estimatedResultFieldCount,
-      ...(isDefined(query) &&
-        queryCost.estimatedResultFieldCount >= QUERY_FINGERPRINT_MIN_COST && {
-          'graphql.direct_execution.query_fingerprint': createHash('sha256')
-            .update(query)
-            .digest('hex')
-            .slice(0, 16),
-        }),
-      'graphql.direct_execution.requested_row_count':
-        queryCost.requestedRowCount,
-      'graphql.direct_execution.selected_leaf_field_count':
-        queryCost.selectedLeafFieldCount,
-    });
+    getSentryIfEnabled()
+      ?.getActiveSpan()
+      ?.setAttributes({
+        'graphql.direct_execution.estimated_result_field_count':
+          queryCost.estimatedResultFieldCount,
+        ...(isDefined(query) &&
+          queryCost.estimatedResultFieldCount >= QUERY_FINGERPRINT_MIN_COST && {
+            'graphql.direct_execution.query_fingerprint': createHash('sha256')
+              .update(query)
+              .digest('hex')
+              .slice(0, 16),
+          }),
+        'graphql.direct_execution.requested_row_count':
+          queryCost.requestedRowCount,
+        'graphql.direct_execution.selected_leaf_field_count':
+          queryCost.selectedLeafFieldCount,
+      });
   }
 
   private checkRootResolverLimitsOrThrow(topLevelFields: FieldNode[]): void {

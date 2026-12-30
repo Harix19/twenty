@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/node';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 
 export const tagAiChatExecutionScope = ({
   functionId,
@@ -7,5 +7,8 @@ export const tagAiChatExecutionScope = ({
   functionId: string;
   modelId: string;
 }) => {
-  Sentry.getCurrentScope().setTags({ chatKind: functionId, modelId });
+  getSentryIfEnabled()?.getCurrentScope().setTags({
+    chatKind: functionId,
+    modelId,
+  });
 };

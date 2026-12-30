@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 
 import { type EventEmitter2 } from '@nestjs/event-emitter';
-import * as Sentry from '@sentry/node';
 import {
   type Job,
   type JobsOptions,
@@ -81,6 +80,7 @@ import {
 } from 'src/engine/core-modules/message-queue/utils/build-group-key-memory-observations.util';
 import { MetricsKeys } from 'src/engine/core-modules/metrics/types/metrics-keys.type';
 import { applyWorkspaceSentryContextFromJobData } from 'src/engine/core-modules/sentry/utils/apply-workspace-sentry-context-from-job-data.util';
+import { withSentryIsolationScope } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { type TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 
 export type BullMQDriverOptions = QueueOptions;
@@ -512,7 +512,7 @@ export class BullMQDriver
     this.workerMap[queueName] = new Worker(
       queueName,
       async (job, _token, abortSignal) =>
-        Sentry.withIsolationScope(async () => {
+        withSentryIsolationScope(async () => {
           applyWorkspaceSentryContextFromJobData(job.data);
 
           if (isDefined(job.id)) {

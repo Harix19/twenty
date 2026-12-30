@@ -3,7 +3,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { GraphQLModule } from '@nestjs/graphql';
 
 import { YogaDriver, type YogaDriverConfig } from '@graphql-yoga/nestjs';
-import { SentryModule } from '@sentry/nestjs/setup';
+import { getSentryNestModuleImports } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { ApiPath } from 'twenty-shared/types';
 
 import { AdminPanelGraphQLApiModule } from 'src/engine/api/graphql/admin-panel-graphql-api.module';
@@ -47,7 +47,7 @@ const MIGRATED_REST_METHODS = [
 
 @Module({
   imports: [
-    SentryModule.forRoot(),
+    ...getSentryNestModuleImports(),
     GraphQLModule.forRootAsync<YogaDriverConfig>({
       driver: YogaDriver,
       imports: [GraphQLConfigModule, MetricsModule, DataloaderModule],

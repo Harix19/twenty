@@ -1,10 +1,13 @@
 import { createHash } from 'crypto';
 
-import * as Sentry from '@sentry/node';
 import { type Request } from 'express';
 import { type Plugin } from 'graphql-yoga';
 import { isDefined } from 'twenty-shared/utils';
 
+import {
+  getSentryIfEnabled,
+  startSentrySpan,
+} from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { type WorkspaceCacheOrDerivedCacheKeyName } from 'src/engine/workspace-cache/types/workspace-cache-key.type';
 
 export type CachedOperationConfig = {
@@ -87,7 +90,7 @@ export function useCachedMetadata(
         request,
       });
     } catch (error) {
-      Sentry.captureException(error);
+      getSentryIfEnabled()?.captureException(error);
       cacheKey = null;
     }
 
@@ -105,7 +108,7 @@ export function useCachedMetadata(
     operationName: string;
     phase: 'request' | 'response';
   }) =>
-    Sentry.startSpan(
+    startSentrySpan(
       {
         name: 'metadata GraphQL cache lookup',
         op: 'cache.get',
@@ -119,7 +122,7 @@ export function useCachedMetadata(
       async (span) => {
         const cachedResponse = await config.cacheGetter(cacheKey);
 
-        span.setAttribute('cache.hit', Boolean(cachedResponse));
+        span?.setAttribute('cache.hit', Boolean(cachedResponse));
 
         return cachedResponse;
       },
@@ -142,8 +145,12 @@ export function useCachedMetadata(
         return;
       }
 
-      Sentry.setTags({ operationName, operation: 'query' });
-      Sentry.getCurrentScope().setTransactionName(operationName);
+      const sentry = getSentryIfEnabled();
+
+      if (sentry) {
+        sentry.setTags({ operationName, operation: 'query' });
+        sentry.getCurrentScope().setTransactionName(operationName);
+      }
 
       const cacheKey = await resolveCacheKey({
         operationName,
@@ -210,7 +217,7 @@ export function useCachedMetadata(
 
         config
           .cacheSetter(cacheKey, responseBody)
-          .catch((error) => Sentry.captureException(error));
+          .catch((error) => getSentryIfEnabled()?.captureException(error));
       }
     },
   };

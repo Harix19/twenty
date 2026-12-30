@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/node';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 
 type WorkspaceSentryFields = {
   workspaceId: string;
@@ -8,16 +8,22 @@ type WorkspaceSentryFields = {
 export const applyWorkspaceSentryFields = (
   fields: WorkspaceSentryFields,
 ): void => {
-  Sentry.setUser({
+  const sentry = getSentryIfEnabled();
+
+  if (!sentry) {
+    return;
+  }
+
+  sentry.setUser({
     id: fields.userWorkspaceId ?? fields.workspaceId,
   });
 
-  Sentry.setTag('twenty.workspace.id', fields.workspaceId);
+  sentry.setTag('twenty.workspace.id', fields.workspaceId);
   if (fields.userWorkspaceId) {
-    Sentry.setTag('twenty.user_workspace.id', fields.userWorkspaceId);
+    sentry.setTag('twenty.user_workspace.id', fields.userWorkspaceId);
   }
 
-  Sentry.setContext('twenty', {
+  sentry.setContext('twenty', {
     workspace_id: fields.workspaceId,
     ...(fields.userWorkspaceId && {
       user_workspace_id: fields.userWorkspaceId,

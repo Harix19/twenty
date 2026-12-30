@@ -1,18 +1,7 @@
 import process from 'process';
 
 import { metrics as otelMetrics } from '@opentelemetry/api';
-import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
-import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
-import { resourceFromAttributes } from '@opentelemetry/resources';
-import {
-  AggregationTemporality,
-  ConsoleMetricExporter,
-  MeterProvider,
-  PeriodicExportingMetricReader,
-} from '@opentelemetry/sdk-metrics';
 import { isNonEmptyString } from '@sniptt/guards';
-import * as Sentry from '@sentry/node';
-import { nodeProfilingIntegration } from '@sentry/profiling-node';
 
 import { NodeEnvironment } from 'src/engine/core-modules/twenty-config/interfaces/node-environment.interface';
 
@@ -21,13 +10,9 @@ import { removeAiContentFromSentryEvent } from 'src/engine/core-modules/exceptio
 import { POD_NAME } from 'src/engine/core-modules/metrics/constants/pod-name.constant';
 import { MeterDriver } from 'src/engine/core-modules/metrics/types/meter-driver.type';
 import { MeterTemporality } from 'src/engine/core-modules/metrics/types/meter-temporality.type';
-import { parseArrayEnvVar } from 'src/utils/parse-array-env-var';
+import { getEnabledMeterDrivers } from 'src/engine/core-modules/metrics/utils/is-meter-driver-enabled.util';
 
-const meterDrivers = parseArrayEnvVar(
-  process.env.METER_DRIVER,
-  Object.values(MeterDriver),
-  [],
-);
+const meterDrivers = getEnabledMeterDrivers();
 
 const parseSampleRate = ({
   value,
@@ -47,19 +32,11 @@ const parseSampleRate = ({
     : fallback;
 };
 
-const parsedExportInterval = Number(process.env.METER_EXPORT_INTERVAL_MS);
-
-const metricExportIntervalMillis =
-  Number.isInteger(parsedExportInterval) && parsedExportInterval > 0
-    ? parsedExportInterval
-    : 30_000;
-
-const metricTemporality =
-  process.env.METER_TEMPORALITY === MeterTemporality.Cumulative
-    ? AggregationTemporality.CUMULATIVE
-    : AggregationTemporality.DELTA;
-
 if (process.env.EXCEPTION_HANDLER_DRIVER === ExceptionHandlerDriver.SENTRY) {
+  const Sentry = require('@sentry/node') as typeof import('@sentry/node');
+  const { nodeProfilingIntegration } =
+    require('@sentry/profiling-node') as typeof import('@sentry/profiling-node');
+
   const tracesSampleRate = parseSampleRate({
     value: process.env.SENTRY_TRACES_SAMPLE_RATE,
     fallback: 0.1,
@@ -141,37 +118,70 @@ if (process.env.EXCEPTION_HANDLER_DRIVER === ExceptionHandlerDriver.SENTRY) {
   });
 }
 
-const prometheusExporter = meterDrivers.includes(MeterDriver.Prometheus)
-  ? new PrometheusExporter({ port: 9464 })
-  : null;
+// @opentelemetry/api defaults to a no-op meter when no readers are configured.
+if (meterDrivers.length > 0) {
+  const { resourceFromAttributes } =
+    require('@opentelemetry/resources') as typeof import('@opentelemetry/resources');
+  const {
+    AggregationTemporality,
+    ConsoleMetricExporter,
+    MeterProvider,
+    PeriodicExportingMetricReader,
+  } =
+    require('@opentelemetry/sdk-metrics') as typeof import('@opentelemetry/sdk-metrics');
 
-const meterProvider = new MeterProvider({
-  resource: resourceFromAttributes({
-    'service.name': process.env.OTEL_SERVICE_NAME ?? 'twenty-server',
-    'k8s.pod.name': POD_NAME,
-  }),
-  readers: [
-    ...(meterDrivers.includes(MeterDriver.Console)
-      ? [
-          new PeriodicExportingMetricReader({
-            exporter: new ConsoleMetricExporter(),
-            exportIntervalMillis: metricExportIntervalMillis,
-          }),
-        ]
-      : []),
-    ...(meterDrivers.includes(MeterDriver.OpenTelemetry)
-      ? [
-          new PeriodicExportingMetricReader({
-            exporter: new OTLPMetricExporter({
-              url: process.env.OTLP_COLLECTOR_METRICS_ENDPOINT_URL,
-              temporalityPreference: metricTemporality,
-            }),
-            exportIntervalMillis: metricExportIntervalMillis,
-          }),
-        ]
-      : []),
-    ...(prometheusExporter ? [prometheusExporter] : []),
-  ],
-});
+  const parsedExportInterval = Number(process.env.METER_EXPORT_INTERVAL_MS);
 
-otelMetrics.setGlobalMeterProvider(meterProvider);
+  const metricExportIntervalMillis =
+    Number.isInteger(parsedExportInterval) && parsedExportInterval > 0
+      ? parsedExportInterval
+      : 30_000;
+
+  const metricTemporality =
+    process.env.METER_TEMPORALITY === MeterTemporality.Cumulative
+      ? AggregationTemporality.CUMULATIVE
+      : AggregationTemporality.DELTA;
+
+  const readers = [];
+
+  if (meterDrivers.includes(MeterDriver.Console)) {
+    readers.push(
+      new PeriodicExportingMetricReader({
+        exporter: new ConsoleMetricExporter(),
+        exportIntervalMillis: metricExportIntervalMillis,
+      }),
+    );
+  }
+
+  if (meterDrivers.includes(MeterDriver.OpenTelemetry)) {
+    const { OTLPMetricExporter } =
+      require('@opentelemetry/exporter-metrics-otlp-http') as typeof import('@opentelemetry/exporter-metrics-otlp-http');
+
+    readers.push(
+      new PeriodicExportingMetricReader({
+        exporter: new OTLPMetricExporter({
+          url: process.env.OTLP_COLLECTOR_METRICS_ENDPOINT_URL,
+          temporalityPreference: metricTemporality,
+        }),
+        exportIntervalMillis: metricExportIntervalMillis,
+      }),
+    );
+  }
+
+  if (meterDrivers.includes(MeterDriver.Prometheus)) {
+    const { PrometheusExporter } =
+      require('@opentelemetry/exporter-prometheus') as typeof import('@opentelemetry/exporter-prometheus');
+
+    readers.push(new PrometheusExporter({ port: 9464 }));
+  }
+
+  const meterProvider = new MeterProvider({
+    resource: resourceFromAttributes({
+      'service.name': process.env.OTEL_SERVICE_NAME ?? 'twenty-server',
+      'k8s.pod.name': POD_NAME,
+    }),
+    readers,
+  });
+
+  otelMetrics.setGlobalMeterProvider(meterProvider);
+}

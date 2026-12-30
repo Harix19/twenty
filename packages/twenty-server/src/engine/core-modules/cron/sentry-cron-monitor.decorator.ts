@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/node';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 
 const DEFAULT_MAX_RUNTIME_IN_MINUTES = 5;
 
@@ -19,14 +19,16 @@ export function SentryCronMonitor<TArgs extends unknown[] = unknown[]>(
     const originalMethod = descriptor.value;
 
     descriptor.value = async function (...args: TArgs) {
-      if (!Sentry.isInitialized()) {
+      const sentry = getSentryIfEnabled();
+
+      if (!sentry?.isInitialized()) {
         return await originalMethod.apply(this, args);
       }
 
       let checkInId: string | undefined;
 
       try {
-        checkInId = Sentry.captureCheckIn(
+        checkInId = sentry.captureCheckIn(
           {
             monitorSlug,
             status: 'in_progress',
@@ -44,7 +46,7 @@ export function SentryCronMonitor<TArgs extends unknown[] = unknown[]>(
         );
         const result = await originalMethod.apply(this, args);
 
-        Sentry.captureCheckIn({
+        sentry.captureCheckIn({
           checkInId,
           monitorSlug,
           status: 'ok',
@@ -52,7 +54,7 @@ export function SentryCronMonitor<TArgs extends unknown[] = unknown[]>(
 
         return result;
       } catch (error) {
-        Sentry.captureCheckIn({
+        sentry.captureCheckIn({
           checkInId,
           monitorSlug,
           status: 'error',

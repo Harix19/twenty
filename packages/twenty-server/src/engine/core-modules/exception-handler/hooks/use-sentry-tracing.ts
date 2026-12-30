@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node';
 import {
   handleStreamOrSingleExecutionResult,
   type Plugin,
@@ -7,12 +6,19 @@ import {
 import { type OperationDefinitionNode, Kind, print } from 'graphql';
 
 import { type GraphQLContext } from 'src/engine/api/graphql/graphql-config/graphql-config.service';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 
 export const useSentryTracing = <
   PluginContext extends GraphQLContext,
 >(): Plugin<PluginContext> => {
   return {
     onExecute({ args }) {
+      const sentry = getSentryIfEnabled();
+
+      if (!sentry) {
+        return;
+      }
+
       const transactionName = args.operationName || 'Anonymous Operation';
       const rootOperation = args.document.definitions.find(
         // @ts-expect-error legacy noImplicitAny
@@ -24,12 +30,12 @@ export const useSentryTracing = <
       const workspace = args.contextValue.workspace;
       const document = getDocumentString(args.document, print);
 
-      Sentry.setTags({
+      sentry.setTags({
         operationName: transactionName,
         operation: operationType,
       });
 
-      const scope = Sentry.getCurrentScope();
+      const scope = sentry.getCurrentScope();
 
       scope.setTransactionName(transactionName);
 

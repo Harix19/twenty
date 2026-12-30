@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/node';
+import { getSentryIfEnabled } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 
 export const tagAiChatStreamScope = ({
   streamId,
@@ -11,10 +11,12 @@ export const tagAiChatStreamScope = ({
   threadId: string;
   workspaceId: string;
 }) => {
-  Sentry.getCurrentScope().setTags({
-    streamId,
-    turnId: turnId ?? undefined,
-    threadId,
-    workspaceId,
-  });
+  getSentryIfEnabled()
+    ?.getCurrentScope()
+    .setTags({
+      streamId,
+      turnId: turnId ?? undefined,
+      threadId,
+      workspaceId,
+    });
 };

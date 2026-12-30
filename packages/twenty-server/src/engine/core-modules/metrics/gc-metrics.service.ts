@@ -8,6 +8,7 @@ import { isDefined } from 'twenty-shared/utils';
 
 import { POD_NAME } from 'src/engine/core-modules/metrics/constants/pod-name.constant';
 import { MetricsService } from 'src/engine/core-modules/metrics/metrics.service';
+import { isMeterDriverEnabled } from 'src/engine/core-modules/metrics/utils/is-meter-driver-enabled.util';
 
 const MILLISECONDS_PER_SECOND = 1_000;
 const GC_DURATION_BUCKETS_SECONDS = [
@@ -54,6 +55,10 @@ export class GcMetricsService implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit(): void {
+    if (!isMeterDriverEnabled()) {
+      return;
+    }
+
     this.observer = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         this.pauseHistogram.record(entry.duration / MILLISECONDS_PER_SECOND, {

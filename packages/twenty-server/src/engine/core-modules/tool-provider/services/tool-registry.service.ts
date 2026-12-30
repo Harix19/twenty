@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import * as Sentry from '@sentry/node';
+import { startSentrySpan } from 'src/engine/core-modules/sentry/utils/sentry-runtime.util';
 import { type ToolSet, jsonSchema } from 'ai';
 import { type DatabaseCrudOperation, ToolCategory } from 'twenty-shared/ai';
 import { assertUnreachable, isDefined } from 'twenty-shared/utils';
@@ -622,7 +622,7 @@ export class ToolRegistryService {
     context: ToolContext;
     options: GenerateDescriptorOptions;
   }): Promise<(ToolIndexEntry | ToolDescriptor)[]> {
-    return Sentry.startSpan(
+    return startSentrySpan(
       {
         name: `tool provider ${provider.category} descriptors`,
         op: 'tool.descriptors',
@@ -648,7 +648,7 @@ export class ToolRegistryService {
             ),
         );
 
-        span.setAttribute('tool.descriptor_count', descriptors.length);
+        span?.setAttribute('tool.descriptor_count', descriptors.length);
 
         return descriptors;
       },
