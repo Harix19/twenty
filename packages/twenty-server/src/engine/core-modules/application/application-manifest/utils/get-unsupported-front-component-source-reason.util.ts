@@ -1,5 +1,3 @@
-import * as typescript from 'typescript';
-
 import { getUnsupportedFrontComponentDefinitionReason } from 'src/engine/core-modules/application/application-manifest/utils/get-unsupported-front-component-definition-reason.util';
 
 export const getUnsupportedFrontComponentSourceReason = ({
@@ -15,6 +13,7 @@ export const getUnsupportedFrontComponentSourceReason = ({
   description: string | null;
   componentName: string;
 }): string | undefined => {
+  const typescript = require('typescript') as typeof import('typescript');
   const sourceFile = typescript.createSourceFile(
     'component.tsx',
     source,

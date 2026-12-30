@@ -2,7 +2,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
-import Cloudflare from 'cloudflare';
+import type Cloudflare from 'cloudflare';
 import {
   type CustomHostnameCreateParams,
   type CustomHostnameListResponse,
@@ -43,7 +43,15 @@ export class DnsManagerService {
     private readonly domainServerConfigService: DomainServerConfigService,
   ) {
     if (this.twentyConfigService.get('CLOUDFLARE_API_KEY')) {
-      this.cloudflareClient = new Cloudflare({
+      const cloudflareModule = require('cloudflare') as
+        | typeof Cloudflare
+        | { default: typeof Cloudflare };
+      const CloudflareConstructor =
+        'default' in cloudflareModule
+          ? cloudflareModule.default
+          : cloudflareModule;
+
+      this.cloudflareClient = new CloudflareConstructor({
         apiToken: this.twentyConfigService.get('CLOUDFLARE_API_KEY'),
       });
     }

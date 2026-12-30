@@ -1,20 +1,6 @@
 import { Logger } from '@nestjs/common';
 
-import { VerifyDomainDkimCommand } from '@aws-sdk/client-ses';
-import {
-  AlreadyExistsException,
-  CreateEmailIdentityCommand,
-  CreateTenantCommand,
-  CreateTenantResourceAssociationCommand,
-  DeleteConfigurationSetCommand,
-  DeleteEmailIdentityCommand,
-  DeleteTenantCommand,
-  DeleteTenantResourceAssociationCommand,
-  GetEmailIdentityCommand,
-  type GetEmailIdentityCommandOutput,
-  NotFoundException,
-  PutEmailIdentityDkimAttributesCommand,
-} from '@aws-sdk/client-sesv2';
+import { type GetEmailIdentityCommandOutput } from '@aws-sdk/client-sesv2';
 import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 
 import { type AwsSesDriverConfig } from 'src/engine/core-modules/emailing-domain/drivers/interfaces/driver-config.interface';
@@ -102,6 +88,9 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
   async getDomainStatus(
     input: EmailingDomainResourceInput,
   ): Promise<EmailingDomainVerificationResult> {
+    const { GetEmailIdentityCommand, NotFoundException } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
+
     try {
       this.logger.log(`Getting domain status for: ${input.domain}`);
 
@@ -210,6 +199,9 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
         return;
       }
 
+      const { VerifyDomainDkimCommand } =
+        require('@aws-sdk/client-ses') as typeof import('@aws-sdk/client-ses');
+
       await this.awsSesClientProvider
         .getSESv1Client()
         .send(new VerifyDomainDkimCommand({ Domain: input.domain }));
@@ -260,6 +252,12 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
   }
 
   async cleanupDomain(input: EmailingDomainResourceInput): Promise<void> {
+    const {
+      DeleteEmailIdentityCommand,
+      DeleteTenantResourceAssociationCommand,
+      NotFoundException,
+    } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
     const sesClient = this.awsSesClientProvider.getSESClient();
     const tenantName = this.buildTenantName(input.workspaceId);
     const identityArn = `arn:aws:ses:${this.config.region}:${this.config.accountId}:identity/${input.domain}`;
@@ -297,6 +295,13 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
   }
 
   async deprovisionWorkspace(workspaceId: string): Promise<void> {
+    const {
+      DeleteConfigurationSetCommand,
+      DeleteTenantCommand,
+      DeleteTenantResourceAssociationCommand,
+      NotFoundException,
+    } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
     const sesClient = this.awsSesClientProvider.getSESClient();
     const tenantName = this.buildTenantName(workspaceId);
     const configurationSetName = this.buildConfigurationSetName(workspaceId);
@@ -345,6 +350,8 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
   }
 
   private async ensureTenantExists(tenantName: string): Promise<void> {
+    const { AlreadyExistsException, CreateTenantCommand } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
     const sesClient = this.awsSesClientProvider.getSESClient();
 
     try {
@@ -368,6 +375,8 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
     status: EmailingDomainStatus;
     verificationRecords: VerificationRecord[];
   }> {
+    const { GetEmailIdentityCommand, NotFoundException } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
     const sesClient = this.awsSesClientProvider.getSESClient();
 
     try {
@@ -405,6 +414,9 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
   private async findEmailIdentity(
     domain: string,
   ): Promise<GetEmailIdentityCommandOutput | null> {
+    const { GetEmailIdentityCommand, NotFoundException } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
+
     return this.awsSesClientProvider
       .getSESClient()
       .send(new GetEmailIdentityCommand({ EmailIdentity: domain }))
@@ -455,6 +467,8 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
     status: EmailingDomainStatus;
     verificationRecords: VerificationRecord[];
   }> {
+    const { CreateEmailIdentityCommand } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
     const sesClient = this.awsSesClientProvider.getSESClient();
 
     const createCommand = new CreateEmailIdentityCommand({
@@ -484,6 +498,8 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
     domain: string,
     tenantName: string,
   ): Promise<void> {
+    const { AlreadyExistsException, CreateTenantResourceAssociationCommand } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
     const sesClient = this.awsSesClientProvider.getSESClient();
 
     try {
@@ -521,6 +537,8 @@ export class AwsSesDriver implements EmailingDomainDriverInterface {
   }
 
   private async enableDkimSigning(domain: string): Promise<void> {
+    const { PutEmailIdentityDkimAttributesCommand } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
     const sesClient = this.awsSesClientProvider.getSESClient();
 
     const dkimCommand = new PutEmailIdentityDkimAttributesCommand({

@@ -1,7 +1,26 @@
+import { createRequire } from 'node:module';
 import { posix } from 'node:path';
-import ts from 'typescript';
+import type ts from 'typescript';
 import { isDefined } from '../utils/validation/isDefined';
 import { FRONT_COMPONENT_REACT_IMPORTS } from './front-component-react-imports';
+
+const loadTypeScript = (): typeof ts => {
+  if (typeof require === 'function' && typeof __filename !== 'undefined') {
+    try {
+      return require('typescript') as typeof ts;
+    } catch {
+      return createRequire(require.resolve('esbuild/package.json'))(
+        'typescript',
+      ) as typeof ts;
+    }
+  }
+
+  const requireFromThisModule = createRequire(
+    typeof __filename === 'undefined' ? import.meta.url : __filename,
+  );
+
+  return requireFromThisModule('typescript') as typeof ts;
+};
 
 export const getFrontComponentTypeDiagnostics = ({
   source,
@@ -10,6 +29,7 @@ export const getFrontComponentTypeDiagnostics = ({
   source: string;
   files: Record<string, string>;
 }): string[] => {
+  const ts = loadTypeScript();
   const sourcePath = '/component.tsx';
   const previewPath = '/preview.tsx';
   const sources: Record<string, string> = {

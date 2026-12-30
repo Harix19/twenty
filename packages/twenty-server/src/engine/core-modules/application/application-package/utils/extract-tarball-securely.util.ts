@@ -1,7 +1,5 @@
 import { resolve, sep } from 'path';
 
-import * as tar from 'tar';
-
 import {
   ApplicationException,
   ApplicationExceptionCode,
@@ -16,6 +14,7 @@ export const extractTarballSecurely = async ({
   tarballPath: string;
   targetDir: string;
 }): Promise<void> => {
+  const tar = require('tar') as typeof import('tar');
   let totalExtractedSize = 0;
   const absoluteTargetDir = resolve(targetDir);
   const resolvedTarget = absoluteTargetDir + sep;

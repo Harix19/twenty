@@ -1,11 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import {
-  AlreadyExistsException,
-  CreateConfigurationSetEventDestinationCommand,
-  type EventDestinationDefinition,
-  UpdateConfigurationSetEventDestinationCommand,
-} from '@aws-sdk/client-sesv2';
+import { type EventDestinationDefinition } from '@aws-sdk/client-sesv2';
 import { isNonEmptyString } from '@sniptt/guards';
 
 import { AwsSesClientProvider } from 'src/engine/core-modules/emailing-domain/drivers/aws-ses/providers/aws-ses-client.provider';
@@ -36,6 +31,13 @@ export class AwsSesOutboundEventDestinationService {
 
       return;
     }
+
+    const {
+      AlreadyExistsException,
+      CreateConfigurationSetEventDestinationCommand,
+      UpdateConfigurationSetEventDestinationCommand,
+    } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
 
     const eventDestination: EventDestinationDefinition = {
       Enabled: true,

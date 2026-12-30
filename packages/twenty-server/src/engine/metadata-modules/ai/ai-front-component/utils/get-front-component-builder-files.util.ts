@@ -1,4 +1,3 @@
-import { build } from 'esbuild';
 import { readFile } from 'fs/promises';
 import { join, resolve } from 'path';
 
@@ -8,31 +7,42 @@ import { FRONT_COMPONENT_BUILDER_DIRECTORY } from 'src/engine/metadata-modules/a
 let helpers: Promise<string> | undefined;
 
 export const getFrontComponentBuilderFiles = async () => {
-  helpers ??= build({
-    absWorkingDir: resolve(__dirname, '..'),
-    entryPoints: [
-      require.resolve('./execute-front-component-builder-request.util'),
-    ],
-    bundle: true,
-    platform: 'node',
-    target: 'node22',
-    format: 'cjs',
-    external: ['esbuild'],
-    write: false,
-    plugins: [
-      {
-        name: 'yarn-installer',
-        setup(pluginBuild) {
-          pluginBuild.onResolve(
-            { filter: /install-yarn-dependencies\.cjs$/ },
-            () => ({
-              path: join(YARN_ENGINE_DIRNAME, 'install-yarn-dependencies.cjs'),
-            }),
-          );
+  helpers ??= import('esbuild')
+    .then(({ build }) =>
+      build({
+        absWorkingDir: resolve(__dirname, '..'),
+        entryPoints: [
+          require.resolve('./execute-front-component-builder-request.util'),
+        ],
+        bundle: true,
+        platform: 'node',
+        target: 'node22',
+        format: 'cjs',
+        conditions: ['require', 'node'],
+        alias: {
+          'twenty-shared/front-component-build':
+            require.resolve('twenty-shared/front-component-build'),
         },
-      },
-    ],
-  })
+        external: ['esbuild'],
+        write: false,
+        plugins: [
+          {
+            name: 'yarn-installer',
+            setup(pluginBuild) {
+              pluginBuild.onResolve(
+                { filter: /install-yarn-dependencies\.cjs$/ },
+                () => ({
+                  path: join(
+                    YARN_ENGINE_DIRNAME,
+                    'install-yarn-dependencies.cjs',
+                  ),
+                }),
+              );
+            },
+          },
+        ],
+      }),
+    )
     .then((result) => result.outputFiles[0].text)
     .catch((error: unknown) => {
       helpers = undefined;

@@ -4,7 +4,6 @@ import { type CodeInterpreterDriver } from 'src/engine/core-modules/code-interpr
 
 import { CodeInterpreterDriverType } from 'src/engine/core-modules/code-interpreter/code-interpreter.interface';
 import { DisabledDriver } from 'src/engine/core-modules/code-interpreter/drivers/disabled.driver';
-import { E2BDriver } from 'src/engine/core-modules/code-interpreter/drivers/e2b.driver';
 import { LocalDriver } from 'src/engine/core-modules/code-interpreter/drivers/local.driver';
 import { NodeEnvironment } from 'src/engine/core-modules/twenty-config/interfaces/node-environment.interface';
 import { DriverFactoryBase } from 'src/engine/core-modules/twenty-config/dynamic-factory.base';
@@ -68,6 +67,9 @@ export class CodeInterpreterDriverFactory extends DriverFactoryBase<CodeInterpre
             'E2B_API_KEY is required when CODE_INTERPRETER_TYPE is E2B',
           );
         }
+
+        const { E2BDriver } =
+          require('./drivers/e2b.driver') as typeof import('./drivers/e2b.driver');
 
         return new E2BDriver({
           apiKey,

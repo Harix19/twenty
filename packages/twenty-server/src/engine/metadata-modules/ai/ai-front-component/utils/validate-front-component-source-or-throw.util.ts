@@ -1,12 +1,13 @@
 import { FRONT_COMPONENT_METADATA_API_CLIENT_IMPORT_SPECIFIER } from 'src/engine/metadata-modules/ai/ai-front-component/constants/front-component-metadata-api-client-import-specifier.constant';
 import { FRONT_COMPONENT_CORE_API_CLIENT_IMPORT_SPECIFIER } from 'src/engine/metadata-modules/ai/ai-front-component/constants/front-component-core-api-client-import-specifier.constant';
-import * as typescript from 'typescript';
+import type * as typescriptType from 'typescript';
 import { isDefined } from 'twenty-shared/utils';
 
 import { FRONT_COMPONENT_ALLOWED_IMPORTS } from 'src/engine/metadata-modules/ai/ai-front-component/constants/front-component-allowed-imports.constant';
 import { FrontComponentBuildException } from 'src/engine/metadata-modules/ai/ai-front-component/exceptions/front-component-build.exception';
 
 export const validateFrontComponentSourceOrThrow = (source: string): void => {
+  const typescript = require('typescript') as typeof typescriptType;
   const sourceFile = typescript.createSourceFile(
     'component.front-component.tsx',
     source,
@@ -71,7 +72,7 @@ export const validateFrontComponentSourceOrThrow = (source: string): void => {
     }
   }
 
-  const validateModuleCalls = (node: typescript.Node): void => {
+  const validateModuleCalls = (node: typescriptType.Node): void => {
     if (
       typescript.isCallExpression(node) &&
       (node.expression.kind === typescript.SyntaxKind.ImportKeyword ||

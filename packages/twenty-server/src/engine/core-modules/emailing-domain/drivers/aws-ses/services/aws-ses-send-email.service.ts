@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { SendBulkEmailCommand, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 
 import { type EmailingDomainSendEmailBatchInput } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-email-batch-input.type';
@@ -42,6 +41,8 @@ export class AwsSesSendEmailService {
     }
 
     try {
+      const { SendEmailCommand } =
+        require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
       const sesClient = this.awsSesClientProvider.getSESClient();
 
       const response = await sesClient.send(
@@ -135,6 +136,8 @@ export class AwsSesSendEmailService {
     }
 
     try {
+      const { SendBulkEmailCommand } =
+        require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
       const sesClient = this.awsSesClientProvider.getSESClient();
 
       const response = await sesClient.send(

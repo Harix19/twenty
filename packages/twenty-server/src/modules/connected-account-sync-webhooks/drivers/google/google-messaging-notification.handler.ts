@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { isNonEmptyString } from '@sniptt/guards';
-import { OAuth2Client } from 'google-auth-library';
+import { type OAuth2Client } from 'google-auth-library';
 import {
   ConnectedAccountProvider,
   WebhookSubscriptionStatus,
@@ -34,7 +34,7 @@ export type GoogleMessagingNotificationRequest = {
 @Injectable()
 export class GoogleMessagingNotificationHandler implements WebhookNotificationHandler<GoogleMessagingNotificationRequest> {
   private readonly logger = new Logger(GoogleMessagingNotificationHandler.name);
-  private readonly oauth2Client = new OAuth2Client();
+  private oauth2Client: OAuth2Client | null = null;
 
   constructor(
     private readonly twentyConfigService: TwentyConfigService,
@@ -126,7 +126,8 @@ export class GoogleMessagingNotificationHandler implements WebhookNotificationHa
     const expectedAudience = `${this.twentyConfigService.get('SERVER_URL')}/webhooks/google/messaging`;
 
     try {
-      const ticket = await this.oauth2Client.verifyIdToken({
+      const oauth2Client = this.getOAuth2Client();
+      const ticket = await oauth2Client.verifyIdToken({
         idToken,
         audience: expectedAudience,
       });
@@ -173,5 +174,16 @@ export class GoogleMessagingNotificationHandler implements WebhookNotificationHa
     }
 
     return decoded;
+  }
+
+  private getOAuth2Client(): OAuth2Client {
+    if (!this.oauth2Client) {
+      const { OAuth2Client } =
+        require('google-auth-library') as typeof import('google-auth-library');
+
+      this.oauth2Client = new OAuth2Client();
+    }
+
+    return this.oauth2Client;
   }
 }

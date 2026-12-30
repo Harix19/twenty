@@ -1,12 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import {
-  AlreadyExistsException,
-  CreateConfigurationSetCommand,
-  CreateConfigurationSetEventDestinationCommand,
-  CreateTenantResourceAssociationCommand,
-  PutEmailIdentityMailFromAttributesCommand,
-} from '@aws-sdk/client-sesv2';
 import { type AwsSesDriverConfig } from 'src/engine/core-modules/emailing-domain/drivers/interfaces/driver-config.interface';
 
 import { AWS_SES_EVENT_BUS_NAME } from 'src/engine/core-modules/emailing-domain/drivers/aws-ses/constants/aws-ses-event-bus-name.constant';
@@ -34,6 +27,14 @@ export class AwsSesRegisterDomainService {
     input: ProvisionWorkspaceInput,
     config: AwsSesDriverConfig,
   ): Promise<void> {
+    const {
+      AlreadyExistsException,
+      CreateConfigurationSetCommand,
+      CreateConfigurationSetEventDestinationCommand,
+      CreateTenantResourceAssociationCommand,
+    } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
+
     const sesClient = this.awsSesClientProvider.getSESClient();
 
     const eventBusArn = `arn:aws:events:${config.region}:${config.accountId}:event-bus/${AWS_SES_EVENT_BUS_NAME}`;
@@ -109,6 +110,8 @@ export class AwsSesRegisterDomainService {
   }
 
   async registerDomain(domain: string): Promise<void> {
+    const { PutEmailIdentityMailFromAttributesCommand } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
     const sesClient = this.awsSesClientProvider.getSESClient();
 
     await sesClient.send(

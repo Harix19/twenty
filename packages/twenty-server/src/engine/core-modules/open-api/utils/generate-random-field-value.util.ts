@@ -1,4 +1,4 @@
-import { en, Faker } from '@faker-js/faker';
+import { type Faker } from '@faker-js/faker';
 import {
   type FieldMetadataDefaultValue,
   FieldMetadataType,
@@ -13,11 +13,22 @@ type ExampleField = Pick<
   'name' | 'type' | 'options'
 >;
 
-// Its own instance so seeding cannot disturb the shared faker other callers use.
-const faker = new Faker({ locale: en });
+// Its own instance so seeding cannot disturb the shared faker other callers use; loaded lazily so OpenAPI examples cost nothing until requested.
+let fakerInstance: Faker | undefined;
+
+const getFaker = (): Faker => {
+  if (!isDefined(fakerInstance)) {
+    const { en, Faker: FakerConstructor } =
+      require('@faker-js/faker') as typeof import('@faker-js/faker');
+
+    fakerInstance = new FakerConstructor({ locale: en });
+  }
+
+  return fakerInstance;
+};
 
 // CI diffs this document against main's, so seed from the field name and type (ids are per-workspace).
-const seedForField = (field: ExampleField) => {
+const seedForField = (faker: Faker, field: ExampleField) => {
   let seed = 0;
 
   for (const character of `${field.name}:${field.type}`) {
@@ -35,7 +46,9 @@ export const generateRandomFieldValue = ({
 }: {
   field: ExampleField;
 }): FieldMetadataDefaultValue => {
-  seedForField(field);
+  const faker = getFaker();
+
+  seedForField(faker, field);
 
   switch (field.type) {
     case FieldMetadataType.UUID: {

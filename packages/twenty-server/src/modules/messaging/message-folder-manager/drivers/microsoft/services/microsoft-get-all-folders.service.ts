@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import {
   type PageCollection,
-  PageIterator,
   type PageIteratorCallback,
 } from '@microsoft/microsoft-graph-client';
 import { isDefined } from 'twenty-shared/utils';
@@ -72,6 +71,8 @@ export class MicrosoftGetAllFoldersService implements MessageFolderDriver {
         return true;
       };
 
+      const { PageIterator } =
+        await import('@microsoft/microsoft-graph-client');
       const pageIterator = new PageIterator(
         microsoftClient,
         firstPage,

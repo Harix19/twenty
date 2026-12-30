@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { S3Client, type S3ClientConfig } from '@aws-sdk/client-s3';
+import { type S3Client, type S3ClientConfig } from '@aws-sdk/client-s3';
 import { isNonEmptyString } from '@sniptt/guards';
 
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
@@ -57,7 +57,10 @@ export class InboundEmailS3ClientProvider {
       config.credentials = { accessKeyId, secretAccessKey };
     }
 
-    this.s3Client = new S3Client(config);
+    const { S3Client: AwsS3Client } =
+      require('@aws-sdk/client-s3') as typeof import('@aws-sdk/client-s3');
+
+    this.s3Client = new AwsS3Client(config);
 
     return this.s3Client;
   }

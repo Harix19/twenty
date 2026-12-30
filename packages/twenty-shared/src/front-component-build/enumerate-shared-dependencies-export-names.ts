@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
-import { init, parse } from 'cjs-module-lexer';
-import * as esbuild from 'esbuild';
-import ts from 'typescript';
+import * as cjsModuleLexer from 'cjs-module-lexer';
+import type * as esbuild from 'esbuild';
+import type ts from 'typescript';
 import { isDefined } from '@/utils/validation/isDefined';
 
 import { getCommonFrontComponentBuildOptions } from './get-common-front-component-build-options';
@@ -11,10 +12,33 @@ import { createJsxRuntimeRemoteWrapperPlugin } from './jsx-runtime-remote-wrappe
 import { cssInjectionPlugin } from './css-injection-plugin';
 import { type SharedDependenciesExportNames } from './shared-dependencies-export-names.type';
 
+const getModuleRequire = () =>
+  createRequire(
+    typeof __filename === 'undefined' ? import.meta.url : __filename,
+  );
+
+const loadCjsModuleLexer = (): typeof cjsModuleLexer => cjsModuleLexer;
+
+const loadTypeScript = (): typeof ts => {
+  if (typeof require === 'function' && typeof __filename !== 'undefined') {
+    try {
+      return require('typescript') as typeof ts;
+    } catch {
+      return createRequire(require.resolve('esbuild/package.json'))(
+        'typescript',
+      ) as typeof ts;
+    }
+  }
+
+  return createRequire(
+    typeof __filename === 'undefined' ? import.meta.url : __filename,
+  )('typescript') as typeof ts;
+};
+
 export const enumerateSharedDependenciesExportNames = async ({
   appPath,
   specifier,
-  build = esbuild.build,
+  build,
   buildOptions = {
     ...getCommonFrontComponentBuildOptions(),
     plugins: [createJsxRuntimeRemoteWrapperPlugin(), cssInjectionPlugin],
@@ -25,8 +49,11 @@ export const enumerateSharedDependenciesExportNames = async ({
   build?: (options: esbuild.BuildOptions) => Promise<esbuild.BuildResult>;
   buildOptions?: esbuild.BuildOptions;
 }): Promise<SharedDependenciesExportNames> => {
+  const requireFromThisModule = getModuleRequire();
+  const loadEsbuild = () => requireFromThisModule('esbuild') as typeof esbuild;
+  const resolvedBuild = build ?? loadEsbuild().build;
   const isWrappedJsxRuntime = specifier === 'react/jsx-runtime';
-  const result = await build({
+  const result = await resolvedBuild({
     ...buildOptions,
     absWorkingDir: appPath,
     plugins: (buildOptions.plugins ?? []).filter(
@@ -67,8 +94,10 @@ export const enumerateSharedDependenciesExportNames = async ({
     let reexports: string[];
 
     if (input.format === 'cjs') {
+      const { init, parse } = loadCjsModuleLexer();
+
       await init();
-      const transformed = await esbuild.transform(source, {
+      const transformed = await loadEsbuild().transform(source, {
         define: buildOptions.define,
         minifySyntax: true,
         loader: 'js',
@@ -82,17 +111,18 @@ export const enumerateSharedDependenciesExportNames = async ({
       }
       reexports = parsed.reexports;
     } else {
-      const sourceFile = ts.createSourceFile(
+      const typescript = loadTypeScript();
+      const sourceFile = typescript.createSourceFile(
         path,
         source,
-        ts.ScriptTarget.Latest,
+        typescript.ScriptTarget.Latest,
       );
       reexports = sourceFile.statements.flatMap((statement) => {
         if (
-          !ts.isExportDeclaration(statement) ||
+          !typescript.isExportDeclaration(statement) ||
           isDefined(statement.exportClause) ||
           !isDefined(statement.moduleSpecifier) ||
-          !ts.isStringLiteral(statement.moduleSpecifier)
+          !typescript.isStringLiteral(statement.moduleSpecifier)
         ) {
           return [];
         }

@@ -5,11 +5,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 
-import {
-  type ClickHouseClient,
-  ClickHouseLogLevel,
-  createClient,
-} from '@clickhouse/client';
+import { type ClickHouseClient } from '@clickhouse/client';
 
 import { isDefined } from 'twenty-shared/utils';
 
@@ -38,6 +34,9 @@ export class ClickHouseService implements OnModuleInit, OnModuleDestroy {
 
   constructor(private readonly twentyConfigService: TwentyConfigService) {
     if (this.twentyConfigService.get('CLICKHOUSE_URL')) {
+      const { createClient, ClickHouseLogLevel } =
+        require('@clickhouse/client') as typeof import('@clickhouse/client');
+
       this.mainClient = createClient({
         url: this.twentyConfigService.get('CLICKHOUSE_URL'),
         compression: {
@@ -103,6 +102,9 @@ export class ClickHouseService implements OnModuleInit, OnModuleDestroy {
   private async createAndInitializeClient(
     url?: string,
   ): Promise<ClickHouseClient> {
+    const { createClient, ClickHouseLogLevel } =
+      require('@clickhouse/client') as typeof import('@clickhouse/client');
+
     const client = createClient({
       url: url ?? this.twentyConfigService.get('CLICKHOUSE_URL'),
       compression: {

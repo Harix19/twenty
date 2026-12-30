@@ -1,12 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
-import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
-
 import { type StorageDriver } from 'src/engine/core-modules/file-storage/drivers/interfaces/storage-driver.interface';
 import { StorageDriverType } from 'src/engine/core-modules/file-storage/interfaces/file-storage.interface';
 
 import { LocalDriver } from 'src/engine/core-modules/file-storage/drivers/local.driver';
-import { S3Driver } from 'src/engine/core-modules/file-storage/drivers/s3.driver';
 import { ValidatedStorageDriver } from 'src/engine/core-modules/file-storage/drivers/validated-storage.driver';
 import { DriverFactoryBase } from 'src/engine/core-modules/twenty-config/dynamic-factory.base';
 import { ConfigVariablesGroup } from 'src/engine/core-modules/twenty-config/enums/config-variables-group.enum';
@@ -73,6 +70,11 @@ export class FileStorageDriverFactory extends DriverFactoryBase<StorageDriver> {
         const presignEndpointOverride = this.twentyConfigService.get(
           'STORAGE_S3_PRESIGNED_URL_BASE',
         );
+
+        const { fromNodeProviderChain } =
+          require('@aws-sdk/credential-providers') as typeof import('@aws-sdk/credential-providers');
+        const { S3Driver } =
+          require('./drivers/s3.driver') as typeof import('./drivers/s3.driver');
 
         rawDriver = new S3Driver({
           bucketName: bucketName ?? '',

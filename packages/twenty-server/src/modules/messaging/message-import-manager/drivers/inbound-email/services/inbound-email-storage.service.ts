@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 
-import { DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { Readable } from 'stream';
 
 import { InboundEmailS3ClientProvider } from 'src/modules/messaging/message-import-manager/drivers/inbound-email/providers/inbound-email-s3-client.provider';
@@ -13,6 +12,8 @@ export class InboundEmailStorageService {
   ) {}
 
   async getRawMessage(s3Key: string): Promise<Buffer> {
+    const { GetObjectCommand } =
+      require('@aws-sdk/client-s3') as typeof import('@aws-sdk/client-s3');
     const client = this.inboundEmailS3ClientProvider.getClient();
     const bucket = this.inboundEmailS3ClientProvider.getBucket();
 
@@ -35,6 +36,8 @@ export class InboundEmailStorageService {
   }
 
   async deleteRawMessage(s3Key: string): Promise<void> {
+    const { DeleteObjectCommand } =
+      require('@aws-sdk/client-s3') as typeof import('@aws-sdk/client-s3');
     const client = this.inboundEmailS3ClientProvider.getClient();
     const bucket = this.inboundEmailS3ClientProvider.getBucket();
 

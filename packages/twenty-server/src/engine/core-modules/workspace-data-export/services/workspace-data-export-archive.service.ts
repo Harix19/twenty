@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { type Archiver, ZipArchive } from 'archiver';
+import { type Archiver } from 'archiver';
 import { once } from 'events';
 import { PassThrough, pipeline, Readable } from 'stream';
 import { isNonEmptyArray } from 'twenty-shared/utils';
@@ -32,6 +32,7 @@ export class WorkspaceDataExportArchiveService {
     state: ArchiveState;
     onPartAdded: () => Promise<void>;
   }): Promise<number> {
+    const { ZipArchive } = require('archiver') as typeof import('archiver');
     const archive = new ZipArchive({ zlib: { level: 1 } });
     const archiveBody = new PassThrough();
 

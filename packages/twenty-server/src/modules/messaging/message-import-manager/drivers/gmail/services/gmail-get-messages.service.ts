@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 
-import { batchFetchImplementation } from '@jrmdayn/googleapis-batcher';
 import { isNonEmptyString } from '@sniptt/guards';
 import { type gmail_v1 as gmailV1 } from 'googleapis';
 import { isDefined } from 'twenty-shared/utils';
@@ -39,6 +38,9 @@ export class GmailGetMessagesService {
     const oAuth2Client = await this.googleOAuth2ClientProvider.getClient(
       connectedAccount.id,
     );
+
+    const { batchFetchImplementation } =
+      await import('@jrmdayn/googleapis-batcher');
 
     const batchedFetchImplementation = batchFetchImplementation({
       maxBatchSize: GMAIL_BATCH_REQUEST_MAX_SIZE,

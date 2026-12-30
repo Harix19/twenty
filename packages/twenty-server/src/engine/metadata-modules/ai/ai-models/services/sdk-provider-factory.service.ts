@@ -1,16 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
-import { createAnthropic, type AnthropicProvider } from '@ai-sdk/anthropic';
-import { createAzure } from '@ai-sdk/azure';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { createGroq } from '@ai-sdk/groq';
-import { createMistral } from '@ai-sdk/mistral';
-import { createOpenAI, type OpenAIProvider } from '@ai-sdk/openai';
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { createTypeSafeAi } from '@ai-sdk/typesafe-ai';
-import { createXai, type XaiProvider } from '@ai-sdk/xai';
-import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
+import { type AnthropicProvider } from '@ai-sdk/anthropic';
+import { type OpenAIProvider } from '@ai-sdk/openai';
+import { type XaiProvider } from '@ai-sdk/xai';
 import { isNonEmptyString } from '@sniptt/guards';
 import {
   wrapLanguageModel,
@@ -122,18 +114,38 @@ export class SdkProviderFactoryService {
     config: AiProviderConfig,
   ): AiSdkProviderInstance {
     switch (config.npm) {
-      case AI_SDK_OPENAI:
+      case AI_SDK_OPENAI: {
+        const { createOpenAI } =
+          require('@ai-sdk/openai') as typeof import('@ai-sdk/openai');
+
         return this.buildStandardProvider(config, createOpenAI);
-      case AI_SDK_ANTHROPIC:
+      }
+      case AI_SDK_ANTHROPIC: {
+        const { createAnthropic } =
+          require('@ai-sdk/anthropic') as typeof import('@ai-sdk/anthropic');
+
         return this.buildStandardProvider(config, createAnthropic);
-      case AI_SDK_GOOGLE:
+      }
+      case AI_SDK_GOOGLE: {
+        const { createGoogleGenerativeAI } =
+          require('@ai-sdk/google') as typeof import('@ai-sdk/google');
+
         return this.buildStandardProvider(config, createGoogleGenerativeAI, {
           middleware: sanitizeGeminiToolResultRefsMiddleware,
         });
-      case AI_SDK_GROQ:
+      }
+      case AI_SDK_GROQ: {
+        const { createGroq } =
+          require('@ai-sdk/groq') as typeof import('@ai-sdk/groq');
+
         return this.buildStandardProvider(config, createGroq);
-      case AI_SDK_MISTRAL:
+      }
+      case AI_SDK_MISTRAL: {
+        const { createMistral } =
+          require('@ai-sdk/mistral') as typeof import('@ai-sdk/mistral');
+
         return this.buildStandardProvider(config, createMistral);
+      }
       case AI_SDK_XAI:
         return this.buildXaiProvider(config);
       case AI_SDK_BEDROCK:
@@ -169,6 +181,8 @@ export class SdkProviderFactoryService {
   }
 
   private buildXaiProvider(config: AiProviderConfig): AiSdkProviderInstance {
+    const { createXai } =
+      require('@ai-sdk/xai') as typeof import('@ai-sdk/xai');
     const provider = createXai({
       ...(config.apiKey && { apiKey: config.apiKey }),
       ...(config.baseUrl && { baseURL: config.baseUrl }),
@@ -182,11 +196,15 @@ export class SdkProviderFactoryService {
   private buildBedrockProvider(
     config: AiProviderConfig,
   ): AiSdkProviderInstance {
+    const { createAmazonBedrock } =
+      require('@ai-sdk/amazon-bedrock') as typeof import('@ai-sdk/amazon-bedrock');
     const region = config.region ?? 'us-east-1';
     const useApiKey = isNonEmptyString(config.apiKey);
     const useRoleCredentials = !useApiKey && config.authType === 'role';
     const awsCredentialProvider = useRoleCredentials
-      ? fromNodeProviderChain({ clientConfig: { region } })
+      ? (
+          require('@aws-sdk/credential-providers') as typeof import('@aws-sdk/credential-providers')
+        ).fromNodeProviderChain({ clientConfig: { region } })
       : undefined;
 
     const provider = createAmazonBedrock({
@@ -227,6 +245,8 @@ export class SdkProviderFactoryService {
       throw new Error('baseUrl is required for openai-compatible providers');
     }
 
+    const { createOpenAICompatible } =
+      require('@ai-sdk/openai-compatible') as typeof import('@ai-sdk/openai-compatible');
     const provider = createOpenAICompatible({
       name: config.name ?? 'openai-compatible',
       baseURL: config.baseUrl,
@@ -245,6 +265,8 @@ export class SdkProviderFactoryService {
   private buildTypeSafeAiProvider(
     config: AiProviderConfig,
   ): AiSdkProviderInstance {
+    const { createTypeSafeAi } =
+      require('@ai-sdk/typesafe-ai') as typeof import('@ai-sdk/typesafe-ai');
     const provider = createTypeSafeAi({
       ...(config.apiKey && { apiKey: config.apiKey }),
       ...(config.baseUrl && { baseURL: config.baseUrl }),
@@ -258,6 +280,8 @@ export class SdkProviderFactoryService {
       throw new Error('baseUrl is required for Azure OpenAI providers');
     }
 
+    const { createAzure } =
+      require('@ai-sdk/azure') as typeof import('@ai-sdk/azure');
     const provider = createAzure({
       baseURL: config.baseUrl,
       ...(config.apiKey && { apiKey: config.apiKey }),

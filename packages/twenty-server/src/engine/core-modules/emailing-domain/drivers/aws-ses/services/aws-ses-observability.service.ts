@@ -1,10 +1,5 @@
 import { Injectable } from '@nestjs/common';
 
-import {
-  AlreadyExistsException,
-  CreateConfigurationSetEventDestinationCommand,
-} from '@aws-sdk/client-sesv2';
-
 import { isDefined } from 'twenty-shared/utils';
 
 import { AwsSesClientProvider } from 'src/engine/core-modules/emailing-domain/drivers/aws-ses/providers/aws-ses-client.provider';
@@ -25,6 +20,12 @@ export class AwsSesObservabilityService {
     if (!isDefined(tatamiSnsTopicArn)) {
       return;
     }
+
+    const {
+      AlreadyExistsException,
+      CreateConfigurationSetEventDestinationCommand,
+    } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
 
     const sesClient = this.awsSesClientProvider.getSESClient();
 

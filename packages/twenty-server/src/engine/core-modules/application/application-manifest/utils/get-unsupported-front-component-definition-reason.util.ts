@@ -1,4 +1,4 @@
-import * as typescript from 'typescript';
+import type * as typescriptType from 'typescript';
 import { isDefined } from 'twenty-shared/utils';
 
 export const getUnsupportedFrontComponentDefinitionReason = ({
@@ -8,12 +8,13 @@ export const getUnsupportedFrontComponentDefinitionReason = ({
   description,
   componentName,
 }: {
-  sourceFile: typescript.SourceFile;
+  sourceFile: typescriptType.SourceFile;
   universalIdentifier: string;
   name: string;
   description: string | null;
   componentName: string;
 }): string | undefined => {
+  const typescript = require('typescript') as typeof typescriptType;
   const definition = sourceFile.statements.find(typescript.isExportAssignment);
   if (
     !isDefined(definition) ||

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
-import { SESClient as SESv1Client } from '@aws-sdk/client-ses';
+import { type SESClient as SESv1Client } from '@aws-sdk/client-ses';
 import {
-  SESv2Client as SESClient,
+  type SESv2Client as SESClient,
   type SESv2ClientConfig as SESClientConfig,
 } from '@aws-sdk/client-sesv2';
 
@@ -42,7 +42,10 @@ export class AwsSesClientProvider {
     );
 
     if (!this.sesV1Client || this.sesV1ClientConfigHash !== configHash) {
-      this.sesV1Client = new SESv1Client(this.buildClientConfig());
+      const { SESClient: AwsSESv1Client } =
+        require('@aws-sdk/client-ses') as typeof import('@aws-sdk/client-ses');
+
+      this.sesV1Client = new AwsSESv1Client(this.buildClientConfig());
       this.sesV1ClientConfigHash = configHash;
     }
 
@@ -50,7 +53,10 @@ export class AwsSesClientProvider {
   }
 
   private createSESClient(): SESClient {
-    return new SESClient(this.buildClientConfig());
+    const { SESv2Client } =
+      require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
+
+    return new SESv2Client(this.buildClientConfig());
   }
 
   private buildClientConfig(): SESClientConfig {

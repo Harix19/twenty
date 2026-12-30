@@ -1,6 +1,3 @@
-import DOMPurify from 'dompurify';
-import { JSDOM } from 'jsdom';
-
 export const sanitizeFile = ({
   file,
   ext,
@@ -11,8 +8,14 @@ export const sanitizeFile = ({
   mimeType: string | undefined;
 }): Buffer | Uint8Array | string => {
   if (ext === 'svg' || mimeType === 'image/svg+xml') {
+    const { JSDOM } = require('jsdom') as typeof import('jsdom');
+    const domPurifyModule = require('dompurify') as
+      | typeof import('dompurify')
+      | { default: typeof import('dompurify') };
+    const createDOMPurify =
+      'default' in domPurifyModule ? domPurifyModule.default : domPurifyModule;
     const window = new JSDOM('').window;
-    const purify = DOMPurify(window);
+    const purify = createDOMPurify(window);
 
     let fileString: string;
 

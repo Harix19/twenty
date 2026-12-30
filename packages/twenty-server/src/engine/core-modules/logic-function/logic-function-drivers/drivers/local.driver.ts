@@ -1,4 +1,3 @@
-import { build } from 'esbuild';
 import { promises as fs } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
@@ -110,6 +109,8 @@ export class LocalDriver implements LogicFunctionDriver {
       await fs.mkdir(dirname(entryFilePath), { recursive: true });
       await fs.writeFile(entryFilePath, sourceCode, 'utf-8');
       await fs.mkdir(dirname(builtBundleFilePath), { recursive: true });
+
+      const { build } = await import('esbuild');
 
       await build({
         entryPoints: [entryFilePath],
