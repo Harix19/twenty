@@ -13,19 +13,19 @@ setup_and_migrate_db() {
     has_schema=$(psql -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'core')" ${PG_DATABASE_URL})
     if [ "$has_schema" = "f" ]; then
         echo "Database appears to be empty, running migrations."
-        yarn database:init:prod
+        node dist/database/scripts/setup-db.js && node dist/command/command run-instance-commands --force --include-slow
     fi
 
     # Only metadata caches: other namespaces hold sync and job state that a restart must keep
-    if ! yarn command:prod cache:flush --namespace engine:workspace,engine:core-entity; then
+    if ! node dist/command/command cache:flush --namespace engine:workspace,engine:core-entity; then
         echo "Warning: Failed to flush cache before upgrade, but continuing startup..."
     fi
 
-    if ! yarn command:prod upgrade --disable-database-pause; then
+    if ! node dist/command/command upgrade --disable-database-pause; then
         echo "Warning: Upgrade completed with errors. Some workspaces may not be fully migrated. Check logs for details."
     fi
 
-    if ! yarn command:prod cache:flush --namespace engine:workspace,engine:core-entity; then
+    if ! node dist/command/command cache:flush --namespace engine:workspace,engine:core-entity; then
         echo "Warning: Failed to flush cache after upgrade, but continuing startup..."
     fi
 
@@ -39,7 +39,7 @@ register_background_jobs() {
     fi
 
     echo "Registering background sync jobs..."
-    if yarn command:prod cron:register:all; then
+    if node dist/command/command cron:register:all; then
         echo "Successfully registered all background sync jobs!"
     else
         echo "Warning: Failed to register background jobs, but continuing startup..."

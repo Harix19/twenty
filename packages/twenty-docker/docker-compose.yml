@@ -51,6 +51,21 @@ services:
       # EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
       # EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
 
+      # Low-footprint / single-process preset (also uncomment the matching
+      # block in .env.example and remove/disable the worker service below):
+      # RUN_WORKER_IN_SERVER: ${RUN_WORKER_IN_SERVER}
+      # WORKER_LAZY_ACTIVATION_ENABLED: ${WORKER_LAZY_ACTIVATION_ENABLED}
+      # WORKER_IDLE_SLEEP_MS: ${WORKER_IDLE_SLEEP_MS}
+      # WORKER_MAX_CONCURRENCY_PER_QUEUE: ${WORKER_MAX_CONCURRENCY_PER_QUEUE}
+      # REDIS_KEEP_ALIVE_MS: ${REDIS_KEEP_ALIVE_MS}
+      # REDIS_PING_INTERVAL_MS: ${REDIS_PING_INTERVAL_MS}
+      # REDIS_LAZY_CONNECT: ${REDIS_LAZY_CONNECT}
+      # CONFIG_VARIABLES_REFRESH_INTERVAL_MS: ${CONFIG_VARIABLES_REFRESH_INTERVAL_MS}
+      # WORKSPACE_CACHE_MAX_LOCAL_ENTRIES: ${WORKSPACE_CACHE_MAX_LOCAL_ENTRIES}
+      # WORKSPACE_CACHE_LOCAL_ENTRY_TTL_MS: ${WORKSPACE_CACHE_LOCAL_ENTRY_TTL_MS}
+      # WORKSPACE_CACHE_MIN_IDLE_BEFORE_PACKING_MS: ${WORKSPACE_CACHE_MIN_IDLE_BEFORE_PACKING_MS}
+      # NODE_OPTIONS: ${NODE_OPTIONS}
+
     depends_on:
       db:
         condition: service_healthy
@@ -67,7 +82,7 @@ services:
     image: twentycrm/twenty:${TAG:-latest}
     volumes:
       - server-local-data:/app/packages/twenty-server/.local-storage
-    command: ["yarn", "worker:prod"]
+    command: ["node", "dist/queue-worker/queue-worker"]
     environment:
       PG_DATABASE_URL: postgres://${PG_DATABASE_USER:-postgres}:${PG_DATABASE_PASSWORD:-postgres}@${PG_DATABASE_HOST:-db}:${PG_DATABASE_PORT:-5432}/${PG_DATABASE_NAME:-default}
       SERVER_URL: ${SERVER_URL}
